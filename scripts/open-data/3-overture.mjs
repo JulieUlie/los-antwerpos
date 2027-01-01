@@ -1,0 +1,11 @@
+import { DuckDBInstance } from "@duckdb/node-api"; import fs from "node:fs";
+import { inZone } from "file:///C:/julie-toussaint-portfolio/apps/los-antwerpos/site/js/zone.js";
+const OUT = "C:/julie-toussaint-portfolio/apps/los-antwerpos/data/open";
+const c = await (await DuckDBInstance.create(":memory:")).connect(); await c.run("INSTALL spatial; LOAD spatial"); const q = async (s) => (await (await c.run(s)).getRowObjectsJson());
+let r = await q("SELECT names.primary n, operating_status st, round(confidence,2) cf, basic_category b, taxonomy.primary k, addresses[1].freeform a, addresses[1].postcode pc, addresses[1].locality lo, websites[1] w, phones[1] ph, list_distinct(list_transform(sources, lambda x: x.dataset)) ds, brand.names.primary br, st_x(geometry) lng, st_y(geometry) lat, id FROM 'places.parquet' where names.primary is not null");
+r = r.filter((x) => inZone(x)); fs.writeFileSync(`${OUT}/places.json`, JSON.stringify(r)); console.log("places", r.length);
+const tagsOf = (l) => Object.fromEntries((l || []).map((x) => [x.key, x.value]));
+const base = [];
+for (const t of ["land_use", "infrastructure"]) for (const x of await q(`SELECT name n, class k, source_tags tg, rec, st_x(st_centroid(geometry)) lng, st_y(st_centroid(geometry)) lat, CASE WHEN class in ('park','nature_reserve','garden','recreation_ground','cemetery','pitch','playground','dog_park') and ST_GeometryType(geometry)::varchar like '%POLYGON%' THEN st_asgeojson(st_simplify(geometry,0.00003)) END g FROM '${t}.parquet' where name is not null or map_extract(source_tags,'sport')::varchar like '%skate%' or class in ('playground','pier')`)) if (inZone(x)) base.push({ ...x, tg: Array.isArray(x.tg) ? tagsOf(x.tg) : x.tg, g: x.g ? JSON.parse(x.g) : undefined });
+fs.writeFileSync(`${OUT}/base.json`, JSON.stringify(base)); console.log("base", base.length, JSON.stringify(base.find((x) => x.tg?.sport))?.slice(0, 500));
+const tr = (await q("SELECT round(st_x(geometry),5) lng, round(st_y(geometry),5) lat FROM 'land.parquet'")).filter(inZone); fs.writeFileSync(`${OUT}/trees.json`, JSON.stringify(tr.map((x) => [+x.lng, +x.lat]))); console.log("trees", tr.length);

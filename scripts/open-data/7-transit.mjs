@@ -1,0 +1,8 @@
+import fs from "node:fs"; const APP="C:/julie-toussaint-portfolio/apps/los-antwerpos"; const { inZone } = await import("file:///"+APP+"/site/js/zone.js");
+const R = JSON.parse(fs.readFileSync(APP+"/data/open/transit.json")), MODE = { subway: 0, tram: 1, light_rail: 1, bus: 2, trolleybus: 2 }, ways = [new Map(), new Map(), new Map()], stops = [];
+const thin = (p) => p.filter((q, i) => { if (!i || i === p.length - 1) return true; const a = p[i - 1], b = p[i + 1], x = (b[0] - a[0]) * 70000, y = (b[1] - a[1]) * 111000, l = Math.hypot(x, y) || 1; return Math.abs(x * (q[1] - a[1]) * 111000 - y * (q[0] - a[0]) * 70000) / l > 2.5; });
+const near = new Map();
+for (const r of R) { const m = MODE[r.tags.route], ref = (r.tags.ref || "").slice(0, 5); for (const [id, p] of r.ways) if (p.some(([lng, lat]) => inZone({ lng, lat }))) ways[m].set(id, p);
+  for (const s of r.stops) { if (!s.name || !inZone(s)) continue; const k = s.name + "|" + m; let l = near.get(k); if (!l) near.set(k, (l = [])); let x = l.find((q) => Math.hypot((q.lng - s.lng) * 70000, (q.lat - s.lat) * 111000) < 250); if (!x) { x = { lng: s.lng, lat: s.lat, n: s.name, m, refs: new Set() }; l.push(x); stops.push(x); } if (ref) x.refs.add(ref); } }
+const num = (a, b) => a.localeCompare(b, "nl", { numeric: true });
+fs.writeFileSync(APP+"/site/transit.json", JSON.stringify({ lines: ways.map((w) => [...w.values()].map(thin).filter((p) => p.length > 1)), stops: stops.map((s) => [+s.lng.toFixed(5), +s.lat.toFixed(5), s.n, s.m, [...s.refs].sort(num).slice(0, 14).join(" ")]) })); console.log(ways.map((w) => w.size), stops.length, fs.statSync(APP+"/site/transit.json").size);

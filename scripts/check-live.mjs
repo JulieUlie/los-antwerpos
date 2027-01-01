@@ -1,0 +1,8 @@
+// Opens a running copy like a visitor does and says what it drew: node scripts/check-live.mjs [address] [picture]
+import { chromium } from "@playwright/test";
+const b = await chromium.launch({ args: ["--use-angle=d3d11", "--enable-gpu"] }), p = await b.newPage({ viewport: { width: 1440, height: 860 } }), bad = [];
+p.on("console", (m) => m.type() === "error" && bad.push(m.text())); p.on("response", (r) => r.status() >= 400 && bad.push(`${r.status()} ${r.url()}`)); p.on("pageerror", (e) => bad.push(e.message));
+const t = Date.now(); await p.goto(process.argv[2] || "https://los-antwerpos.julietous.workers.dev/"); await p.locator("#enter").click(); await p.locator("#boot").waitFor({ state: "hidden" }); console.log("in the city after", Date.now() - t, "ms");
+await p.locator("#search").fill("atomium"); await p.locator("#results button").first().click(); await p.waitForTimeout(8000); console.log(await p.locator("#t-name").textContent(), JSON.stringify(await p.evaluate(() => losAntwerpos())));
+console.log("frames per second while turning:", await p.evaluate(() => new Promise((done) => { let n = 0; const s = performance.now(); document.querySelector(".maplibregl-canvas").focus(); const k = setInterval(() => document.querySelector(".maplibregl-canvas").dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39, bubbles: true })), 200); requestAnimationFrame(function f(now) { n++; now - s < 2500 ? requestAnimationFrame(f) : (clearInterval(k), done(Math.round(n / 2.5))); }); })));
+await p.locator("#transit").click(); await p.waitForTimeout(3000); await p.screenshot({ path: process.argv[3] || "test-results/live.png" }); console.log("errors", bad); await b.close();

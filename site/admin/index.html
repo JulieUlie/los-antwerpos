@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Head admin: Los Antwerpos</title><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#14243b">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/admin/admin.css"><script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+<header><h1>Los Antwerpos <span>Head admin</span></h1><nav><a href="/">Back to the map</a><button id="logout" type="button" hidden>Log out</button></nav></header>
+<main id="login" hidden><form id="login-form"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button class="main">Log in</button><p id="login-error" role="alert"></p></form></main>
+<main id="desk" hidden>
+  <div role="tablist" aria-label="Admin">
+    <button role="tab" id="tab-suggestions" aria-controls="suggestions" aria-selected="true">Suggestions <b></b></button>
+    <button role="tab" id="tab-places" aria-controls="places" aria-selected="false" tabindex="-1">Places <b></b></button>
+    <button role="tab" id="tab-import" aria-controls="import" aria-selected="false" tabindex="-1">Import</button>
+    <button role="tab" id="tab-history" aria-controls="history" aria-selected="false" tabindex="-1">Batches</button>
+  </div>
+  <p id="message" role="status"></p>
+
+  <section role="tabpanel" id="suggestions" aria-labelledby="tab-suggestions">
+    <div class="tools"><p id="check-state"></p><button id="check" type="button">Check 30 places now</button></div>
+    <div class="tools"><label>Kind <select id="kind"></select></label><label class="tick"><input type="checkbox" id="s-all"> Select all shown</label><button class="main" id="approve" type="button">Approve selected</button><button id="reject" type="button">Refuse selected</button></div>
+    <div class="table"><table><thead><tr><th><span class="sr">Select</span></th><th>Place</th><th>Kind</th><th>Now</th><th>Suggested</th><th>Why</th></tr></thead><tbody id="s-rows"></tbody></table></div><p class="more" id="s-more"></p>
+  </section>
+
+  <section role="tabpanel" id="places" aria-labelledby="tab-places" hidden>
+    <div class="tools"><label>Find <input id="find" type="search"></label><label>Category <select id="f-cat"></select></label><label>Status <select id="f-status"><option value="">Not removed</option><option>open</option><option>temporarily closed</option><option>closed</option><option>removed</option></select></label><label>Check <select id="f-result"><option value="">Any</option><option value="confirmed">Confirmed</option><option value="unverified">Not verified</option><option value="never">Never checked</option></select></label><label class="tick"><input type="checkbox" id="p-all"> Select all shown</label></div>
+    <div class="tools batch"><b id="picked">Nothing selected</b><label>Category <select id="b-cat"></select></label><button id="add-cat" type="button">Add</button><button id="drop-cat" type="button">Take off</button><button id="set-cat" type="button">Replace all with</button><label>Status <select id="b-status"><option>open</option><option>temporarily closed</option><option>closed</option></select></label><button id="set-status" type="button">Set status</button><button id="merge" type="button">Merge</button><button id="remove" type="button">Remove</button></div>
+    <div class="table"><table><thead><tr><th><span class="sr">Select</span></th><th>Name</th><th>Categories</th><th>Address</th><th>Status</th><th>Last check</th><th><span class="sr">Edit</span></th></tr></thead><tbody id="p-rows"></tbody></table></div><p class="more" id="p-more"></p>
+  </section>
+
+  <section role="tabpanel" id="import" aria-labelledby="tab-import" hidden>
+    <h2>Add places from a file</h2>
+    <p>Use a CSV with the columns <code>name, category, lat, lng</code> and, if you have it, <code>address</code>. A GeoJSON file, such as Saved Places from Google Takeout, works too. Doubles and places outside the EU and the UK are left out.</p>
+    <div class="tools"><label>File <input id="file" type="file" accept=".csv,.json,.geojson"></label><label>Category when the file has none <select id="i-cat"></select></label><button class="main" id="read" type="button">Show what will change</button></div>
+  </section>
+
+  <section role="tabpanel" id="history" aria-labelledby="tab-history" hidden><div class="table"><table><thead><tr><th>Batch</th><th>When</th><th>Changes</th><th><span class="sr">Undo</span></th></tr></thead><tbody id="h-rows"></tbody></table></div></section>
+</main>
+
+<dialog id="preview" aria-labelledby="pv-title"><h2 id="pv-title">Check the batch</h2><p id="pv-sum"></p><div class="table"><table><thead><tr><th>Place</th><th>Before</th><th>After</th></tr></thead><tbody id="pv-rows"></tbody></table></div><details id="pv-skip" hidden><summary></summary><ul></ul></details><label>Name of this batch <input id="pv-label" maxlength="120"></label><p id="pv-error" role="alert"></p><div class="tools"><button class="main" id="pv-apply" type="button">Apply</button><button id="pv-cancel" type="button">Cancel</button></div></dialog>
+
+<dialog id="edit" aria-labelledby="ed-title"><form id="ed-form"><h2 id="ed-title">Edit place</h2><label>Name <input name="name" required maxlength="160"></label><fieldset><legend>Categories</legend><div id="ed-cats"></div></fieldset><label>Address <input name="address" maxlength="240"></label><label>Opening hours <input name="hours" maxlength="300"></label><label>Website <input name="website" type="url" maxlength="400"></label><div class="two"><label>Latitude <input name="lat" inputmode="decimal" required></label><label>Longitude <input name="lng" inputmode="decimal" required></label></div><label>Status <select name="status"><option>open</option><option>temporarily closed</option><option>closed</option><option>removed</option></select></label><div class="tools"><button class="main">Show what will change</button><button type="button" id="ed-cancel">Cancel</button></div></form></dialog>
+</body>
+</html>
