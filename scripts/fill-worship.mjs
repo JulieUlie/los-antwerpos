@@ -1,5 +1,5 @@
 // Well-known houses of worship of every faith, as sights: each has a Wikipedia article of its own. Source: Wikidata (CC0).
-// Only public landmarks: no schools, no community buildings. Writes data/worship.json.
+// Only public landmarks: no schools, no community buildings, nothing from the private lists. Writes data/worship.json.
 import fs from "node:fs";
 import { inEuOrUk } from "../src/rules.js";
 const src = fs.readFileSync("scripts/fill-gaps.mjs", "utf8").match(/const T = `([\s\S]*?)`/)[1];

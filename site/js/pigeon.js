@@ -1,26 +1,23 @@
-// Sjarel, the city pigeon and mascot: well fed, proud of his cap, his scarf in the colours of the city and his old race ring.
-// Two drawn poses (sitting and flying). He looks down, blinks and flaps with transforms only, so it stays smooth on any device.
-const INK = "#14243b";
-const p = (d, fill, w = 3) => `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
-const ink = (d, w = 2, c = INK) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const BLUE = "#9db4d8", PALE = "#cfdcef", DEEP = "#6f8cb8";
-// a tidy round fan of a tail, a full chest
-const tail = p("M36 70L6 66C2 67 2 73 5 75L3 78C2 82 5 85 9 84L11 87C14 90 17 90 20 88L42 86z", DEEP) + `<path d="M5 66.500C2 68 2 73 5 75L3 78C2 82 5 85 9 84L11 87C13 89 15 89.500 17 89.300L13 67z" fill="${INK}"/>` + ink("M14 75L36 77M19 84L38 81", 1.8, PALE);
-const foot = (x) => `<path d="M${x} 88V104M${x} 104L${x - 8} 109M${x} 104L${x + 10} 109M${x} 104V110" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M${x} 88V104M${x} 104L${x - 8} 109M${x} 104L${x + 10} 109M${x} 104V110" fill="none" stroke="#f08a4b" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/>`;
-const legs = foot(54) + foot(72) + p("M50 95.500h8v5h-8z", "#f2b134", 1.8);
-const body = p("M34 82C30 74 32 62 40 54C47 47 56 44 65 42L102 42C108 56 106 76 92 86C78 95 48 95 34 82z", BLUE, 3.4) + `<path d="M70 58C84 64 97 62 103.500 54C105 68 101 78 91 84C78 91 66 82 66 70C66 65 67 61 70 58z" fill="${PALE}"/>` + ink("M80 72q3 3 6 0M88 78q3 3 6 0M76 80q3 3 6 0M90 68q3 3 6 0", 1.8, DEEP);
-const wing = p("M33 70C38 54 56 49 72 57C77 70 67 82 48 83L22 84C20 82 21 79 24 78z", PALE) + `<path d="M50 53.500C54 61 51 73 44 82.500L52 82C59 74 61 63 58 53z" fill="${DEEP}"/><path d="M64 54C68 62 65 73 58 81.300L64 79.500C71 73 73 65 70.500 56.500z" fill="${DEEP}"/>` + ink("M28 78L41 79M33 72L42 73.500", 1.8, DEEP);
-const head = p("M68 46C65 26 72 11 88 10C104 9 111 21 109 36C108 41 107 45 105 49C93 58 77 56 68 46z", BLUE, 3.4)
-  // the shimmer in the neck: three clean bands
-  + `<path d="M69 42C78 52 96 54 107 43L105.500 49C94 58 78 56 68.500 46.500z" fill="#35a294"/><path d="M69.500 38C79 47 96 49 108 39L107 43.500C96 53 79 51.500 69 42.500z" fill="#b07cc0"/>`;
-const face = p("M105 27C112 25 120 28 122 32C118 35 112 36 106 35z", "#f6b24c", 2.6) + p("M106 35C111 36 115 35.500 118 34.500C117 40 110 42 105.500 39z", "#e0603f", 2.4) + `<ellipse cx="106.500" cy="27" rx="3.600" ry="2.600" fill="#fffaf0" stroke="${INK}" stroke-width="1.800"/><ellipse cx="86" cy="36.500" rx="5" ry="3" fill="#f39a8e"/>`
-  + `<g class="eye"><ellipse cx="95" cy="27" rx="6.800" ry="8" fill="#fff" stroke="${INK}" stroke-width="2.600"/><ellipse cx="96.600" cy="27.500" rx="4.300" ry="5.600" fill="${INK}"/><circle cx="98.300" cy="25" r="1.900" fill="#fff"/><circle cx="95.200" cy="30.300" r="1" fill="#fff"/></g>` + ink("M88 16.500q5-3.500 10-1.500", 2.4) + ink("M102 40q-2 2-4 1.500", 1.8);
-const cap = p("M70 20C67 7 79 0 92 1C103 2 109 8 108 16L119 17.500C121 21 113 23.500 104 21.500C92 18.500 80 18.500 70 20z", "#d9482b") + ink("M79 16C79 9 84 4 90 3M90 15.500C90 9 94 4.500 98 3.500M73 11C84 8 98 9 107 12", 1.6, "#f6b7a0") + ink("M71 19.500C82 17 94 17.500 106 21", 2.6) + `<circle cx="91" cy="1.500" r="2.800" fill="#f2b134" stroke="${INK}" stroke-width="1.800"/>`;
-const scarf = p("M65 47C76 58 94 60 107 50C109 53 108 57 106 59C94 68 76 66 64 55C62 52 63 49 65 47z", "#fffaf0", 2.8) + `<path d="M73 53.500l7.500 3-1.500 6.500-8-3zM88 57l8-.6.500 6.600-8 .8z" fill="#d9482b"/>` + p("M75 62L70 79L75 77L78 81L82 77L86 79L86 64z", "#fffaf0", 2.6) + `<path d="M73.300 68.500l12.600 1.200-.1 4.600-13.700-1.300z" fill="#d9482b"/>`;
-const upper = `<g class="upper">${head}${face}${cap}${scarf}</g>`;
-const raised = p("M40 62C26 46 24 24 30 8C33 5 37 7 38 11C39 5 44 3 47 7L49 12C51 7 57 7 59 12L60 18C63 14 68 16 69 21C74 36 78 48 76 60C64 68 48 69 40 62z", PALE) + `<path d="M28 22C40 29 58 31 72 29L74 38C58 41 40 39 28 32z" fill="${DEEP}"/>` + ink("M38 12L43 48M49 13L52 46M60 19L61 48", 1.8, DEEP);
+// Sjarel, the city pigeon and mascot. Julie (1 Jan 2027): less tacky, better movement, a slight glow. So no cap or scarf: a proud town pigeon
+// with a green and violet neck, two wing bars and his old race ring. Parts turn on their own joint, with transforms only.
+import { larger } from "./things.js";
+const INK = "#14243b", BLUE = "#93a8c6", PALE = "#c6d2e3", DEEP = "#556a8c", DARK = "#33455f";
+const p = (d, fill, w = 2.6) => `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+const flat = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
+const ink = (d, w = 1.6, c = DEEP) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const tail = `<g class="tail">${p("M38 70L5 82C1 84 3 91 8 91L44 84z", DEEP)}${flat("M12 81L5.5 83.300C2.800 84.600 4.200 89.700 8 89.700L16 88.600z", DARK)}${ink("M17 84L39 77", 1.5, PALE)}</g>`;
+const foot = (x, far) => { const d = `M${x} 88V105M${x} 105L${x - 7} 109M${x} 105L${x + 10} 109M${x} 105L${x + 3} 110`; return ink(d, 6.4, INK) + ink(d, 3, far ? "#b8584c" : "#e0705a"); };
+const legs = `<g class="legs">${foot(56, true)}${foot(70)}${p("M66.500 95h7v4.400h-7z", "#f2b134", 1.5)}</g>`;
+const body = p("M24 78C32 62 50 52 66 49C80 46 94 44 102 49C109 60 106 77 94 87C80 97 54 96 38 88C31 85 26 82 24 78z", BLUE, 3) + flat("M76 92C88 90 99 81 103 69C105 60 103 53 101 50.500C104 62 92 78 72 86z", PALE) + ink("M84 73q3 2.500 6 0M80 80q3 2.500 6 0M89 65q2.500 2 5 0", 1.5);
+const head = p("M70 56C73 45 73 36 75 27C78 13 89 7 99 10.500C108 14 111.500 23 108.500 32C106 41 109 47 107 55C99 66 80 66 70 56z", BLUE, 3)
+  + flat("M73 46C82 54 97 55 106.500 46C107 49 107.700 51.500 107 54.500C98 64.500 80.500 64.500 71.500 55.500z", "#3f8f84") + flat("M74.300 39C82 46 97 47 106.300 39.500C106.100 42 106.200 44 106.600 46.200C97 54.500 82 53.500 73 46z", "#8a6aae");
+const face = p("M107 23C113 22.500 119 26 121.500 30.500C117 32 111 32 106 31z", DARK, 2.2) + ink("M108 28.500C112 29 116 29.500 119.500 30.300", 1.2, PALE) + p("M105.500 22.500C107.500 18.800 112.500 19.500 113 23C111 25.300 107.500 25.300 105.500 22.500z", "#fffaf0", 1.7)
+  + `<g class="eye"><circle cx="97.500" cy="22.500" r="5" fill="#ef8f3c" stroke="${INK}" stroke-width="1.900"/><circle cx="98.300" cy="22.600" r="2.800" fill="${INK}"/><circle cx="99.500" cy="21.300" r="1.100" fill="#fff"/></g>` + ink("M90 29q4 3 8 1.500", 1.5);
+const upper = `<g class="upper">${head}${face}</g>`;
+const wing = `<g class="wing">${p("M37 66C50 52 74 51 84 62C88 75 75 87 57 87.500C42 88 26 88 13 85.500C20 77 28 72 37 66z", PALE)}${flat("M57 54.700C62 63 59 77 50 87.300L57 87.200C66 78 68.500 64 64.500 53.700zM71 54.500C75 62 73 74 65 86L71 84.300C79 76 81 65 78 57z", DARK)}${ink("M19 84L38 79M27 78L41 74", 1.5)}</g>`;
+const feathers = (fill, bar) => p("M50 64C38 48 30 26 35 2C38-1 42 1 43 5C45 1 50 2 51 7C54 4 58 6 59 11C62 9 66 12 67 17C74 30 82 46 82 60C74 69 58 70 50 64z", fill) + flat("M37 26C48 33 62 35 73 31.500L77 40C64 44 49 42 39.500 35z", bar) + ink("M43 8L48 50M51 10L56 51M59 14L64 52", 1.5);
 const svg = (k, inner) => `<svg class="pose pose-${k}" viewBox="0 0 124 120" aria-hidden="true">${inner.replace(/(\.\d*?[1-9])0+(?=["\s,LCzMhv])/g, "$1")}</svg>`;
-export const PIGEON = svg("stand", legs + tail + body + upper + wing) + svg("fly", ink("M56 90l-14 7M72 90l-14 9", 6.6) + ink("M56 90l-14 7M72 90l-14 9", 3.2, "#f08a4b") + tail + body + upper + `<g class="flap">${raised}</g>`);
+export const PIGEON = svg("stand", `${tail}${legs}<g class="trunk">${body}${upper}${wing}</g>`) + svg("fly", `<g class="lift"><g class="flap far">${feathers(BLUE, DARK)}</g>${tail}${ink("M58 90L46 97M70 91L58 99", 5.600, INK)}${ink("M58 90L46 97M70 91L58 99", 2.600, "#e0705a")}${body}${upper}<g class="flap near">${feathers(PALE, DARK)}</g></g>`);
 const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: true };
 
 export class Pigeon {
@@ -35,31 +32,41 @@ export class Pigeon {
   /** Puts him on the roof, not on the icon (Julie): the point `high` metres above the street, seen by the same camera as the houses. */
   sit() {
     if (!this.at) return;
-    const m = this.map, p = (m.getPitch() * Math.PI) / 180, grown = Math.max(0, Math.min(1, (m.getZoom() - 14.7) / 0.9));
+    this.size(1); const m = this.map, p = (m.getPitch() * Math.PI) / 180, grown = Math.max(0, Math.min(1, (m.getZoom() - 14.7) / 0.9));
     if (p < 0.1 || !grown) { this.marker.setOffset([0, -Math.round(14 + this.hop)]); return; }
     const here = this.marker.getLngLat(), s = m.project(here), c = m.project(m.getCenter()), D = m.getContainer().clientHeight * 1.5, sin = Math.sin(p), cos = Math.cos(p);
-    const h = (this.high * grown * 512 * 2 ** m.getZoom()) / (40075016.7 * Math.cos((here.lat * Math.PI) / 180)), up = c.y - s.y, x = s.x - c.x;
+    const h = (this.high * (this.free ? larger(m.getZoom(), this.high) : 1) * grown * 512 * 2 ** m.getZoom()) / (40075016.7 * Math.cos((here.lat * Math.PI) / 180)), up = c.y - s.y, x = s.x - c.x;
     const g = (up * D) / (D * cos - up * sin), w = D + g * sin, w2 = Math.max(D * 0.1, w - h * cos), up2 = (D * (g * cos + h * sin)) / w2, x2 = (x * w) / w2;
-    this.marker.setOffset([x2 - x, up - up2 - this.hop + 3]);
+    this.size(D / w2); this.marker.setOffset([x2 - x, up - up2 - this.hop + 3]);
+  }
+  /** He grows and shrinks with the city when you scroll (Julie), within limits: always recognisable, never in the way. `near` = how close the camera is to him. */
+  size(near) {
+    const k = Math.max(0.3, Math.min(2.4, 2 ** ((this.map.getZoom() - 16.7) * 0.8) * Math.max(0.7, Math.min(1.4, near)))).toFixed(3);
+    if (k !== this.scale) this.bird.style.scale = this.scale = k;
   }
   idle() {
     if (this.busy || calm.matches || document.hidden || !this.at) return;
-    const n = Math.random(), act = n < 0.35 ? "peck" : n < 0.5 ? null : "nod";
-    if (!act) return void this.bird.classList.toggle("left");
-    this.bird.classList.remove("peck", "nod"); void this.bird.offsetWidth; this.bird.classList.add(act);
+    const n = Math.random(), act = ["look", "peck", "preen", "stretch", "step"][n < 0.34 ? 0 : n < 0.56 ? 1 : n < 0.72 ? 2 : n < 0.84 ? 3 : n < 0.93 ? 4 : 9];
+    if (!act) return;
+    if (act === "step") setTimeout(() => this.busy || this.bird.classList.toggle("left"), 190); // turns round in a little hop
+    this.act(act);
   }
+  act(name) { const c = this.bird.classList; c.remove("look", "peck", "preen", "stretch", "step", "land"); void this.bird.offsetWidth; if (name) c.add(name); }
   /** Flies to a roof, `high` metres above the street, and lands with a little hop. */
-  go(to, high = 0) {
+  go(to, high = 0, free = false) {
+    this.free = free; // a statue that stands by itself is drawn larger from afar, so he sits higher too
     cancelAnimationFrame(this.frame);
     const from = this.at && this.marker.getLngLat(), low = this.high; this.at = to; this.hop = 0;
     if (!from || calm.matches) { this.busy = false; this.high = high; this.pose("stand"); this.marker.setLngLat(to).addTo(this.map); this.sit(); return; }
-    this.busy = true; this.bird.classList.remove("peck", "nod"); this.bird.classList.toggle("left", to[0] < from.lng); this.pose("fly");
-    const start = performance.now(), long = 1300;
+    this.busy = true; this.act(); this.bird.style.rotate = ""; this.bird.classList.toggle("left", to[0] < from.lng); this.pose("fly");
+    const start = performance.now(), a = this.map.project(from), b = this.map.project(to), far = Math.min(1, Math.hypot(a.x - b.x, a.y - b.y) / 900), long = 900 + 900 * far, top = 30 + 60 * far, side = to[0] < from.lng ? -1 : 1;
     const step = (now) => {
       const t = Math.min(1, Math.max(0, (now - start) / long)), e = t * t * (3 - 2 * t);
-      this.marker.setLngLat([from.lng + (to[0] - from.lng) * e, from.lat + (to[1] - from.lat) * e]); this.high = low + (high - low) * e; this.hop = Math.sin(Math.PI * t) * 60; this.sit();
+      this.marker.setLngLat([from.lng + (to[0] - from.lng) * e, from.lat + (to[1] - from.lat) * e]); this.high = low + (high - low) * e; this.hop = Math.sin(Math.PI * t) * top; this.sit();
+      // he noses up at the start, glides down, and brakes with his chest up just before he lands
+      this.bird.style.rotate = `${(side * (t > 0.82 ? -16 * Math.sin((Math.PI * (t - 0.82)) / 0.18) : -13 * Math.cos(Math.PI * Math.min(1, t / 0.82)))).toFixed(1)}deg`; this.bird.classList.toggle("glide", t > 0.5 && t < 0.8);
       if (t < 1) { this.frame = requestAnimationFrame(step); return; }
-      this.busy = false; this.hop = 0; this.pose("stand"); this.sit(); this.bird.classList.remove("land"); void this.bird.offsetWidth; this.bird.classList.add("land");
+      this.busy = false; this.hop = 0; this.bird.style.rotate = ""; this.bird.classList.remove("glide"); this.pose("stand"); this.sit(); this.act("land");
     };
     this.frame = requestAnimationFrame(step);
   }

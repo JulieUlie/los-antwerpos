@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { inZone } from '../site/js/zone.js';
 import { PORT } from '../playwright.config';
-const seed = JSON.parse(fs.readFileSync('src/seed.json', 'utf8')).map((p: any, i: number) => ({ id: i + 1, ...p }));
+const seed = JSON.parse(fs.readFileSync('src/seed.json', 'utf8')).map((p: any, i: number) => ({ id: i + 1, ...p })).filter((p: any) => p.status !== 'removed');
 /** The places a check looks at first: never checked, in order. The first is found, the second has gone, the third is unknown. */
 export const FIRST = [...seed].sort((a: any, b: any) => (a.checkedAt || 0) - (b.checkedAt || 0) || a.id - b.id).slice(0, 3);
 export const inCats = (...c: string[]) => seed.filter((p: any) => inZone(p) && p.cats.some((x: string) => c.includes(x))).length;

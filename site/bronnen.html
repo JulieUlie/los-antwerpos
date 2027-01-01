@@ -1,26 +1,43 @@
 <!DOCTYPE html>
 <html lang="nl-BE">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bronnen: Los Antwerpos</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title data-en="Sources: Los Antwerpos" data-fr="Sources : Los Antwerpos">Bronnen: Los Antwerpos</title>
 <meta name="description" content="Waar de plekken, gebouwen en modellen op Los Antwerpos vandaan komen."><meta name="theme-color" content="#14243b"><link rel="canonical" href="https://los-antwerpos.julietous.workers.dev/bronnen">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/sources.css">
+<style>
+/* the colours of the map in style.css: dark by default */
+:root { color-scheme: dark; --void: #101d31; --fg: #f6ead2; --head: #f2b134; --link: #8fdbe0; }
+[data-theme=light] { color-scheme: light; --void: #fbf3e0; --fg: #14243b; --head: #7d2a12; --link: #14525e; }
+body { background: var(--void); color: var(--fg); } h1, h2 { color: var(--head); } a { color: var(--link); } :focus-visible { outline: 3px solid var(--head); outline-offset: 2px; }
+</style>
+<script src="/js/theme.js"></script><script type="module" src="/js/bronnen.js"></script>
 </head>
+<!-- Dutch stands in the page; data-en and data-fr hold the other two languages, put there by js/bronnen.js. A new line needs all three. -->
 <body><main>
-<h1>Bronnen</h1>
-<p><a href="/">Terug naar de kaart</a></p>
-<h2>Plekken en kaart</h2>
+<h1 data-en="Sources" data-fr="Sources">Bronnen</h1>
+<p><a href="/" data-en="Back to the map" data-fr="Retour à la carte">Terug naar de kaart</a></p>
+<h2 data-en="Places and map" data-fr="Lieux et carte">Plekken en kaart</h2>
 <ul>
-<li>Plekken, straten, lijnen en haltes: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-bijdragers</a> (ODbL).</li>
-<li>Extra plekken: <a href="https://docs.overturemaps.org/attribution/">Overture Maps Foundation</a> (CDLA Permissive 2.0).</li>
-<li>Bezienswaardigheden: <a href="https://www.wikidata.org">Wikidata</a> (CC0).</li>
-<li>Kaarttegels: <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://openmaptiles.org">OpenMapTiles</a>.</li>
-<li>Hoogte van gebouwen: Digitaal Vlaanderen en UrbIS (Paradigm), via <a href="https://eubucco.com">EUBUCCO</a>.</li>
+<li><span data-en="Places, streets, lines and stops: ©" data-fr="Lieux, rues, lignes et arrêts : ©">Plekken, straten, lijnen en haltes: ©</span> <a href="https://www.openstreetmap.org/copyright" data-en="OpenStreetMap contributors" data-fr="les contributeurs d'OpenStreetMap">OpenStreetMap-bijdragers</a> (ODbL).</li>
+<li><span data-en="Extra places:" data-fr="Lieux supplémentaires :">Extra plekken:</span> <a href="https://docs.overturemaps.org/attribution/">Overture Maps Foundation</a> (CDLA Permissive 2.0).</li>
+<li><span data-en="Sights:" data-fr="Curiosités :">Bezienswaardigheden:</span> <a href="https://www.wikidata.org">Wikidata</a> (CC0).</li>
+<li><span data-en="Map tiles:" data-fr="Tuiles de la carte :">Kaarttegels:</span> <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://openmaptiles.org">OpenMapTiles</a>.</li>
+<li><span data-en="Building heights: Digitaal Vlaanderen and UrbIS (Paradigm), via" data-fr="Hauteur des bâtiments : Digitaal Vlaanderen et UrbIS (Paradigm), via">Hoogte van gebouwen: Digitaal Vlaanderen en UrbIS (Paradigm), via</span> <a href="https://eubucco.com">EUBUCCO</a>.</li>
 </ul>
-<h2>3D-modellen</h2>
+<h2 data-en="3D models" data-fr="Modèles 3D">3D-modellen</h2>
 <ul>
-<li>Staande beelden en engel: <a href="https://poly.pizza/u/Zsky">Zsky</a>, via Poly Pizza (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>), in eigen kleuren.</li>
-<li>Ruiterbeeld en zeilschip: Quaternius (CC0). Fontein: Isa Lousberg (CC0).</li>
-<li>Alle andere modellen en tekeningen zijn voor deze kaart gemaakt.</li>
+<li><span data-en="Standing statues and angel:" data-fr="Statues debout et ange :">Staande beelden en engel:</span> <a href="https://poly.pizza/u/Zsky">Zsky</a>, via Poly Pizza (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>), <span data-en="in our own colours." data-fr="avec nos propres couleurs.">in eigen kleuren.</span></li>
+<li data-en="Horseman statue and sailing ship: Quaternius (CC0). Fountain: Isa Lousberg (CC0)." data-fr="Statue équestre et voilier : Quaternius (CC0). Fontaine : Isa Lousberg (CC0).">Ruiterbeeld en zeilschip: Quaternius (CC0). Fontein: Isa Lousberg (CC0).</li>
+<li data-en="All other models and drawings were made for this map." data-fr="Tous les autres modèles et dessins ont été créés pour cette carte.">Alle andere modellen en tekeningen zijn voor deze kaart gemaakt.</li>
 </ul>
-<p>Bomen in parken en bossen, auto's en boten staan er als decor en niet op hun exacte plek.</p>
+<p data-en="Trees in parks and woods, cars and boats are there as scenery, not at their exact spot." data-fr="Les arbres des parcs et des bois, les voitures et les bateaux servent de décor et ne sont pas à leur place exacte.">Bomen in parken en bossen, auto's en boten staan er als decor en niet op hun exacte plek.</p>
+<h2 data-en="Traffic" data-fr="Circulation">Verkeer</h2>
+<ul>
+<li><span data-en="Cars: live, every ten minutes, from the road sensors of" data-fr="Voitures : en direct, toutes les dix minutes, d'après les capteurs routiers du centre flamand du trafic,">Auto's: live, om de tien minuten, uit de wegsensoren van het</span> <a href="https://www.verkeerscentrum.be">Vlaams Verkeerscentrum</a>.</li>
+<li><span data-en="Cyclists: counted in October 2026 along Flemish regional roads, per hour and kind of day," data-fr="Cyclistes : comptés en octobre 2026 le long des routes régionales flamandes, par heure et type de jour,">Fietsers: geteld in oktober 2026 langs Vlaamse gewestwegen, per uur en soort dag,</span> <a href="https://opendata.apps.mow.vlaanderen.be/fietstellingen/index.html">Agentschap Wegen en Verkeer</a>.</li>
+<li><span data-en="Walkers: counted around the Korenmarkt in Ghent, March to August 2022, per hour and kind of day," data-fr="Piétons : comptés autour du Korenmarkt à Gand, de mars à août 2022, par heure et type de jour,">Voetgangers: geteld rond de Korenmarkt in Gent, maart tot augustus 2022, per uur en soort dag,</span> <a href="https://data.stad.gent/explore/dataset/druktemeting-gent-omgeving-korenmarkt-2022/">Stad Gent</a>.</li>
+</ul>
+<p data-en="The coloured floors show well-known quarters, roughly along their streets. The colours only set them apart and say nothing about who lives there." data-fr="Les sols colorés montrent des quartiers connus, à peu près le long de leurs rues. Les couleurs servent seulement à les distinguer et ne disent rien de leurs habitants.">De gekleurde vloeren tonen bekende wijken, ruwweg langs hun straten. De kleuren dienen alleen om ze uit elkaar te houden en zeggen niets over wie er woont.</p>
+<p data-en="The counts set how many there are on the map. The people and cars themselves, and where they go, are made up." data-fr="Les comptages déterminent combien il y en a sur la carte. Les personnes, les voitures et leurs trajets sont inventés.">De tellingen bepalen hoeveel er op de kaart rondrijden en -lopen. De mensen en auto's zelf, en waar ze heen gaan, zijn verzonnen.</p>
+<p data-en="Los Antwerpos is a fan project and has no ties with any game studio." data-fr="Los Antwerpos est un projet de fan, sans lien avec un studio de jeux.">Los Antwerpos is een fanproject en staat los van elke gamestudio.</p>
 </main></body></html>

@@ -1,0 +1,8 @@
+[
+  { "about": "Known heights in metres, by OpenStreetMap object. height = the very top, nave = the long low part (left out: estimated from the floor area), towers = where the high parts stand, read from the outline on the map. Every height has a source; positions and tower widths are ours." },
+  { "osm": "way/28809723", "name": "St Rumbold's Cathedral, Mechelen", "height": 97.3, "nave": 28, "source": "https://en.wikipedia.org/wiki/St._Rumbold's_Cathedral (tower); OpenStreetMap height=28 (church)" },
+  { "osm": "way/30163817", "name": "Basilica of the Sacred Heart, Koekelberg", "height": 89, "towers": [{ "at": [4.316932, 50.866951], "wide": 33, "h": 89, "dome": true }, { "at": [4.317911, 50.866962], "wide": 7, "h": 65 }, { "at": [4.317708, 50.866695], "wide": 7, "h": 65 }], "source": "https://en.wikipedia.org/wiki/Basilica_of_the_Sacred_Heart,_Brussels" },
+  { "osm": "way/24384779", "name": "Our Lady of Laeken", "height": 99, "towers": [{ "at": [4.355887, 50.878514], "wide": 9, "h": 99, "spire": true }], "source": "https://en.wikipedia.org/wiki/List_of_tallest_structures_in_Belgium" },
+  { "osm": "way/32134683", "name": "St Willibrord, Antwerp", "height": 84, "source": "https://nl.wikipedia.org/wiki/Lijst_van_hoogste_kerktorens_in_België" },
+  { "osm": "way/40092556", "name": "St James, Antwerp", "height": 50, "source": "https://nl.wikipedia.org/wiki/Sint-Jacobskerk_(Antwerpen)" }
+]

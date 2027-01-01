@@ -3,11 +3,12 @@
 // Overture Maps, see README) and does three things for the four cities:
 //   1. her own places: checks each one against both sources and adds address, hours, phone, website and kitchen where they were missing;
 //   2. adds places from OpenStreetMap; 3. adds places that only Overture knows, when two of its sources agree, in blocks that stay thin.
+// Since version 2 it only adds: the place at line n keeps number n for good, because shared links and the live store use it. What goes is marked "removed".
 // Real names only. Every house of worship follows one rule, the same for each faith: a public place of worship with a name in OpenStreetMap.
-import fs from "node:fs"; import readline from "node:readline";
+import { isSamePlace } from "../src/rules.js"; import fs from "node:fs"; import readline from "node:readline";
 import { FIELDS, cleanPlace, metres, norm, similarity } from "../src/rules.js";
 import { inZone } from "../site/js/zone.js";
-import { KITCHENS } from "../site/js/categories.js";
+import { FAITHS, KITCHENS } from "../site/js/categories.js";
 const now = Math.round(fs.statSync("data/open/osm.jsonl").mtimeMs), S = 0.005;
 const grid = () => { const m = new Map(), k = (x, y) => `${x},${y}`; return { add(e) { const a = k(Math.floor(e.lng / S), Math.floor(e.lat / S)); m.has(a) ? m.get(a).push(e) : m.set(a, [e]); }, near(p) { const x = Math.floor(p.lng / S), y = Math.floor(p.lat / S), out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(m.get(k(x + i, y + j)) || [])); return out; } }; };
 const els = []; for await (const l of readline.createInterface({ input: fs.createReadStream("data/open/osm.jsonl") })) if (l) { const e = JSON.parse(l); els.push(e); }
@@ -17,13 +18,23 @@ for (const e of els) { if (e.tags.highway) { if (e.tags.name) streets.add(e); } 
 
 // ---------- kinds ----------
 const pick = (v, map) => { for (const [re, cat, w] of map) if (v && re.test(v)) return [cat, w]; };
-const KITCHEN = [[/mezze|turk|liban|leban|syri|persian|iran|moroc|maroc|arab|middle_east|afghan|falafel|kurd|palestin|iraq|armen|georgian|uzbek/, "mezze"], [/japan|sushi|ramen|izakaya|teppanyaki/, "japanese"], [/india|pakist|nepal|curry|tandoor|bangla|sri_lank|tibet/, "indian"], [/chin|thai|viet|asia|korea|wok|indones|malay|filip|noodle|dumpling|dim_sum|bubble|poke|taiwan|singapor/, "asian"], [/ethiop|eritre|africa|congo|senegal|ghana|nigeria|camero|tunis/, "african"], [/mexic|taco|burrito|tex-mex|latin|brazil|brasil|peru|argentin|colomb|south_americ|caribb|cuba|venezuel/, "latin"], [/greek|griek|spanish|spaans|tapas|portug|mediter|balkan|croat|paella/, "mediterranean"], [/ital|pizz|pasta|trattoria|osteria|ristorante/, "italian"], [/burger/, "burger"], [/vegan|vegetar|veggie|salad/, "veggie"], [/seafood|\bfish\b|mussel|oyster|zeevrucht|vishuis/, "seafood"], [/steak|grill|barbecue|bbq|\bribs\b/, "grill"], [/french|frans|bistro|brasserie|creper|crêper/, "french"], [/belg|flem|vlaams|regional|traditional|stoemp|stoofvlees/, "belgian"]];
+const KITCHEN = [[/pizz/, "pizza"], [/chin(ese|ees|ois)|dim_?sum|szechuan|sichuan|peking|hong_?kong/, "chinese"], [/thai/, "thai"], [/viet|\bpho\b|phở|banh/, "vietnamese"], [/spanish|spaans|espagn|tapas|paella/, "tapas"], [/mezze|turk|liban|leban|syri|persian|iran|moroc|maroc|arab|middle_east|afghan|falafel|kurd|palestin|iraq|armen|georgian|uzbek/, "mezze"], [/japan|sushi|ramen|izakaya|teppanyaki/, "japanese"], [/india|pakist|nepal|curry|tandoor|bangla|sri_lank|tibet/, "indian"], [/chin|thai|viet|asia|korea|wok|indones|malay|filip|noodle|dumpling|dim_sum|bubble|poke|taiwan|singapor/, "asian"], [/ethiop|eritre|africa|congo|senegal|ghana|nigeria|camero|tunis/, "african"], [/mexic|taco|burrito|tex-mex|latin|brazil|brasil|peru|argentin|colomb|south_americ|caribb|cuba|venezuel/, "latin"], [/greek|griek|spanish|spaans|tapas|portug|mediter|balkan|croat|paella/, "mediterranean"], [/ital|pizz|pasta|trattoria|osteria|ristorante/, "italian"], [/burger/, "burger"], [/vegan|vegetar|veggie|salad/, "veggie"], [/seafood|\bfish\b|mussel|oyster|zeevrucht|vishuis/, "seafood"], [/steak|grill|barbecue|bbq|\bribs\b/, "grill"], [/french|frans|bistro|brasserie|creper|crêper/, "french"], [/belg|flem|vlaams|regional|traditional|stoemp|stoofvlees/, "belgian"]];
 const kitchen = (t, name = "") => { for (const s of [t.cuisine, name]) if (s) { const first = s.toLowerCase().replace(/[\s]+/g, s === name ? " " : "_"); for (const [re, k] of KITCHEN) if (re.test(first) && !(s === name && k === "french" && !/fran|crêp|crep/i.test(name))) return k; } };
 function kind(t) {
   const a = t.amenity, s = t.shop;
   if (a === "place_of_worship") return ["worship", 6];
   if (/skateboard|skate/.test(t.sport || "") && t.leisure) return ["skatepark", 9];
   if (/kebab|doner|döner|shawarma/i.test(`${t.cuisine} ${t.name}`) && /fast_food|restaurant/.test(a || "")) return ["kebab", 2];
+  const fine = pick(a, [[/^theatre$/, "theatre", 6], [/^ice_cream$/, "icecream", 4], [/^fuel$/, "fuel", 3], [/^charging_station$/, "charging", 2], [/^bicycle_rental$/, "bikeshare", 3], [/^ferry_terminal$/, "ferry", 7], [/^bank$/, "bank", 3], [/^post_office$/, "post", 5], [/^fire_station$/, "fire", 9], [/^veterinary$/, "vet", 4], [/^university$/, "university", 5], [/^public_bookcase$/, "bookbox", 5], [/^toilets$/, "restroom", 4], [/^townhall$/, "townhall", 8], [/^fountain$/, "fountain", 5]])
+    || (a === "fast_food" && /friture|frit|fries|frietjes|patat/i.test(`${t.cuisine} ${t.name}`) ? ["frituur", 4] : a === "fast_food" && /sandwich/.test(t.cuisine || "") ? ["lunch", 2.5] : null)
+    || (t.craft === "brewery" || t.microbrewery === "yes" ? ["brewery", 6] : null) || (t.shop === "laundry" ? ["laundry", 3] : null)
+    || (t.tourism === "information" && /office|visitor_centre/.test(t.information || "") ? ["info", 7] : null)
+    || (t.tourism === "artwork" && /mural|graffiti|street_?art/.test(`${t.artwork_type} ${t.name}`) ? ["streetart", 5] : t.tourism === "artwork" && /fountain/.test(t.artwork_type || "") ? ["fountain", 5] : t.tourism === "artwork" || /^statue$/.test(`${t.historic || ""}`) || /^(statue|bust|sculpture)$/.test(t.memorial || "") ? ["statue", 4] : null)
+    || (t.tourism === "viewpoint" ? ["viewpoint", 5] : null) || pick(t.historic, [[/^(castle|manor)$/, "castle", 6], [/^memorial$/, "memorial", 3], [/^townhall$/, "townhall", 8]])
+    || pick(t.leisure, [[/^garden$/, "garden", 4], [/^nature_reserve$/, "nature", 7], [/^dog_park$/, "dogs", 6], [/^escape_game$/, "escape", 6]])
+    || (t.leisure && /climbing|boulder/.test(t.sport || "") ? ["climbing", 7] : t.leisure && /tennis|padel|squash/.test(t.sport || "") ? ["tennis", 4] : t.leisure && /^soccer|;soccer/.test(t.sport || "") ? ["football", 3.5] : null)
+    || pick(s, [[/^shoes$/, "shoes", 2], [/^hairdresser$/, "hair", 1.5], [/^(beauty|cosmetics|perfumery|nails)$/, "beauty", 1.5], [/^optician$/, "optician", 2], [/^butcher$/, "butcher", 3], [/^(wine|alcohol|beverages)$/, "drinks", 3], [/^(greengrocer|farm)$/, "produce", 3.5], [/^toys$/, "toys", 4], [/^(sports|outdoor)$/, "sportshop", 3], [/^(music|musical_instrument)$/, "music", 4], [/^(pet|pet_grooming)$/, "pets", 3], [/^gift$/, "gifts", 2.5], [/^antiques$/, "antiques", 3.5], [/^(newsagent|kiosk)$/, "press", 2.5], [/^(mobile_phone|telecommunication)$/, "phones", 1.5], [/^(fabric|sewing|wool)$/, "fabric", 3.5], [/^tattoo$/, "tattoo", 2.5]]);
+  if (fine) return fine;
   return (t.tourism !== "artwork" && pick(t.tourism, [[/^museum$/, "museum", 8], [/^gallery$/, "gallery", 4], [/^(zoo|aquarium)$/, "zoo", 8], [/^theme_park$/, "play", 6], [/^(attraction|viewpoint)$/, "monument", 5], [/^(hotel|hostel)$/, "hotel", 3]]))
     || pick(a, [[/^(theatre|music_venue|arts_centre|concert_hall)$/, "concert", 5], [/^cinema$/, "cinema", 9], [/^library$/, "library", 7], [/^hospital$/, "hospital", 9], [/^police$/, "police", 9], [/^atm$/, "atm", 9], [/^marketplace$/, "market", 5], [/^pharmacy$/, "pharmacy", 3], [/^nightclub$/, "club", 5], [/^restaurant$/, "restaurant", 2.5], [/^(bar|pub|biergarten)$/, "bar", 2], [/^cafe$/, "coffeeshop", 2], [/^(fast_food|ice_cream)$/, "fastfood", 2.5], [/^parking$/, "parking", 1]])
     || (t.healthcare === "hospital" ? ["hospital", 9] : null)
@@ -39,7 +50,9 @@ function kind(t) {
 const OVER = [[/^hospital$/, "hospital"], [/^police_station$/, "police"], [/^(art_gallery)$/, "gallery"], [/^museum$|_museum$/, "museum"], [/^movie_theater$/, "cinema"], [/^(theatre_venue|music_venue)$/, "concert"], [/^dance_club$/, "club"], [/^(pub|bar|cocktail_bar|wine_bar|beer_bar|lounge|brewery)$/, "bar"], [/^(doner_kebab_restaurant)$/, "kebab"], [/^(fast_food_restaurant|friterie|ice_cream_shop)$/, "fastfood"], [/^(cafe|coffee_shop|tea_room)$/, "coffeeshop"], [/^(bakery)$/, "bakery"], [/^(sandwich_shop|breakfast_and_brunch_restaurant|delicatessen)$/, "lunch"], [/_restaurant$|^restaurant$|^pizzeria$/, "restaurant"], [/^chocolatier$|^candy_store$/, "chocolate"], [/^(butcher_shop|cheese_shop|liquor_store|produce_store|seafood_market)$/, "deli"], [/^(second_hand_store|antique_store)$/, "thrift"], [/clothing_store$|^shoe_store$|^fashion_boutique$/, "clothing"], [/^bookstore$/, "bookstore"], [/^(bike_store)$/, "bikes"], [/^(furniture_store|home_goods_store|carpet_store)$/, "interior"], [/^(flowers_and_gifts_store|nursery_and_gardening_store)$/, "flowers"], [/^(toy_store|arts_crafts_and_hobby_store)$/, "nerd"], [/^(electronics_store|computer_store|mobile_phone_store)$/, "electronics"], [/^hardware_store$|^building_supply_store$/, "hardware"], [/^pharmacy$/, "pharmacy"], [/^hotel$/, "hotel"], [/^gym$|^yoga_studio$/, "gym"], [/^(sporting_goods_store|pet_store)$/, "shop"]];
 const NO = /yeshiv|jeshiv|cheider|chass?id|school\b|college\b|parochi|jeugd|scouts|chiro\b|\bksa\b|buurthuis|asiel|opvang|vluchthuis|abortus|erotic|\bsex|sauna|escort|cannabis|\bcbd\b|privé|private|stolperstein|dropped pin|[\u0590-\u05ff]/i;
 const GENERIC = /^(atm|cash|geldautomaat|bancontact|parking|p|parkeerplaats|speeltuin(tje)?|speelplein(tje)?|speelveld|speelbos|speelplaats|playground|plaine de jeux|park|parc|garden|tuin|jardin|basketbal(veld|plein)?|voetbalveld|petanque|sporthal|sportveld|turnzaal|nachtwinkel|night ?shop|apotheek|pharmacie|bakkerij|boulangerie|frituur|friterie|restaurant|cafe|café|bar|snack|kunstwerk|monument|oorlogsmonument|bunker|kerkhof|begraafplaats|cimetière|bibliotheek|bibliothèque|politie|police|kiosk|kapel|chapelle|kerk|fontein|standbeeld|hotel|fitness|skatepark|[a-z]?\d+|.{1,2})$/i;
-const RARE = new Set(["hospital", "police", "atm", "museum", "library", "cinema", "pool", "zoo", "skatepark", "marina", "worship", "train", "cemetery", "fort", "mall", "fishing", "concert"]);
+const RARE = new Set(["hospital", "police", "atm", "museum", "library", "cinema", "pool", "zoo", "skatepark", "marina", "townhall", "fire", "ferry", "viewpoint", "castle", "nature", "climbing", "brewery", "escape", "theatre", "info", "university", "worship", "train", "cemetery", "fort", "mall", "fishing", "concert"]);
+// kinds without much of a name of their own: known by their street or their company, and never many close together
+const STREET = { skatepark: "Skatepark", restroom: "Toilet", bookbox: "Boekenruilkast", dogs: "Hondenweide" }, CAP = { bikeshare: 1, charging: 1, restroom: 1, hair: 2, bank: 2, fuel: 1, phones: 1, press: 2 };
 const REL = { christian: "church", muslim: "mosque", jewish: "synagogue", hindu: "temple", sikh: "temple", jain: "temple", buddhist: "pagoda" };
 const faithOf = (t) => (/orthodox/.test(t.denomination || "") && t.religion === "christian" ? "orthodox" : t.building === "cathedral" ? "cathedral" : REL[t.religion]);
 const KEEP = ["shop", "amenity", "tourism", "leisure", "historic", "cuisine", "sport", "clothes", "memorial", "artwork_type", "takeaway", "delivery", "outdoor_seating", "internet_access", "wheelchair", "fee", "phone", "contact:phone", "parking"];
@@ -50,7 +63,7 @@ const overAddress = (x) => (x.a && /\d/.test(x.a) ? [x.a, [x.pc, x.lo].filter(Bo
 const names = (t) => ["name", "name:nl", "name:en", "name:fr", "brand", "alt_name", "official_name", "operator", "short_name"].flatMap((k) => (t[k] || "").split(";")).filter(Boolean);
 
 // ---------- 1. her own places ----------
-let all = JSON.parse(fs.readFileSync("src/seed.json", "utf8")).filter((p) => !p.street);
+let all = JSON.parse(fs.readFileSync("src/seed.json", "utf8"));
 const NOISE = new Set("the de het t s van in en and a of le la les du des der bv bvba nv sa srl antwerpen antwerp anvers gent ghent gand mechelen malines brussel brussels bruxelles borgerhout deurne wijnegem berchem wilrijk merksem apotheek pharmacy pharmacie parking garage parkeergarage car park cemetery begraafplaats kerkhof nachtwinkel nachtshop night shop winkel store dagwinkel avondwinkel restaurant resto cafe bar pub bakkerij bakery boulangerie museum musee club frituur snack supermarket supermarkt kosher jewellery jewelry jewels diamond diamonds juwelier koffie coffee hospital ziekenhuis church kerk eglise sint saint st center centre centrum place plein jeweler".split(" "));
 const core = (s) => norm(s).split(" ").filter((w) => !NOISE.has(w));
 const alike = (a, b) => { if (similarity(a, b) >= 0.9) return 3; const x = core(a), y = core(b), p = x.join(""), q = y.join(""), share = x.filter((w) => w.length > 2 && y.includes(w)).join("").length; return p.length > 2 && p === q ? 3 : share >= 4 && share >= 0.6 * Math.min(p.length, q.length) && share >= 0.4 * p.length ? 2 : 0; };
@@ -60,7 +73,7 @@ const fits = (p, cat) => !cat || p.cats.some((c) => c === cat || (groups.food.ha
 const overCat = (x) => OVER.find(([re]) => re.test(x.k || x.b || ""))?.[1];
 const fillIn = (p, s) => { let n = 0; for (const k of ["address", "hours", "website"]) if (!p[k] && s[k]) { p[k] = s[k]; n++; } if (s.phone && !p.tags?.phone) { p.tags = { ...p.tags, phone: s.phone }; n++; } return n; };
 const mine = { total: 0, was: 0, confirmed: 0, details: 0, shut: [], open: [] };
-for (const p of all.filter(inZone)) {
+for (const p of all.filter((p) => inZone(p) && !p.street)) {
   mine.total++; if (p.result === "confirmed" && !p.second) mine.was++;
   const max = p.cats.some((c) => WIDE.has(c)) ? 400 : 120; let best = null, second = null;
   for (const e of osm.near(p)) { const d = metres(p, e); if (d > max) continue; const k = kind(e.tags)?.[0]; if (!fits(p, k)) continue; const s = `${e.type}/${e.id}` === p.osm ? 9 : Math.max(0, ...names(e.tags).map((n) => alike(p.name, n))); if (s && (!best || s * 150 - d > best.v)) best = { e, v: s * 150 - d }; }
@@ -73,42 +86,48 @@ for (const p of all.filter(inZone)) {
 }
 
 // ---------- 2. OpenStreetMap ----------
-const DX = 0.0057, DY = 0.0036, PER = 11, block = (p) => `${Math.floor(p.lng / DX)},${Math.floor(p.lat / DY)}`, count = new Map(), perCat = new Map(), placed = grid(), known = new Set(all.map((p) => p.osm).filter(Boolean)), by = {};
+const DX = 0.0057, DY = 0.0036, PER = 24, block = (p) => `${Math.floor(p.lng / DX)},${Math.floor(p.lat / DY)}`, count = new Map(), perCat = new Map(), placed = grid(), known = new Set(all.map((p) => p.osm).filter(Boolean)), by = {};
 const put = (p) => { const b = block(p); count.set(b, (count.get(b) || 0) + 1); perCat.set(b + p.cats[0], (perCat.get(b + p.cats[0]) || 0) + 1); placed.add(p); };
-all.filter(inZone).forEach(put);
+all.filter((p) => inZone(p) && p.status !== "removed").forEach(put);
 const closest = (g, e, max) => g.near(e).map((x) => [metres(x, e), x]).filter(([d]) => d < max).sort((a, b) => a[0] - b[0])[0]?.[1].tags.name;
 const list = [];
 for (const e of els) {
   const t = e.tags, k = kind(t); if (!k || t.highway) continue; const cat = k[0];
   if (/^(private|no)$/.test(t.access || "") || t.disused === "yes" || t.memorial === "stolperstein" || t.memorial === "plaque" || (t.end_date && /^\d/.test(t.end_date)) || t.parking === "street_side" || t["building"] === "ruins") continue;
-  let name = (t["name:nl"] && /^(monument|park|museum|cemetery|train|library|police|hospital|worship)$/.test(cat) ? t["name:nl"] : t.name || "").trim();
+  let name = (t["name:nl"] && /^(monument|statue|memorial|castle|fountain|townhall|viewpoint|garden|nature|theatre|university|streetart|park|museum|cemetery|train|library|police|hospital|worship)$/.test(cat) ? t["name:nl"] : t.name || "").trim();
   if (cat === "atm") name = t.operator || t.brand || t.network || t.name || ""; // a cash machine is known by its bank
   if (cat === "police" && (!name || GENERIC.test(name))) name = t.operator || "";
-  if (cat === "skatepark" && (!name || GENERIC.test(name))) { const w = closest(parks, e, 260) || closest(streets, e, 220); if (w) name = `Skatepark ${w}`; } // without a name of its own it takes that of its park or street
+  if (cat === "bikeshare") { const own = (t.name || "").replace(/^\d+\s*[-:]\s*/, "").trim(); name = own && !GENERIC.test(own) ? `${(t.network || t.brand || "Deelfiets").replace(/ antwerpen/i, "")} ${own}` : ""; }
+  if (cat === "charging" || cat === "fuel" || cat === "bank") name = t.name || t.brand || t.operator || t.network || "";
+  if (STREET[cat] && (!name || GENERIC.test(name) || /^(toilet(ten)?|wc|toilettes|hondenweide|boekenruilkast)$/i.test(name))) { const w = closest(parks, e, 120) || closest(streets, e, 120); name = w ? `${STREET[cat]} ${w}` : ""; }
   if (!name || name.length > 60 || GENERIC.test(name) || NO.test(`${name} ${t.amenity} ${t.shop} ${t.description || ""} ${t.community_centre || ""}`) || (cat === "worship" && !faithOf(t))) continue;
   const score = k[1] * 2 + (t.wikidata || t.wikipedia ? 5 : 0) + (t.website || t["contact:website"] ? 2 : 0) + (t.opening_hours ? 2 : 0) + (address(t) ? 1 : 0) + (t.cuisine ? 1 : 0) + (t.phone || t["contact:phone"] ? 0.5 : 0) + (e.type !== "node" ? 0.5 : 0);
-  if (score < 7 && !RARE.has(cat)) continue;
+  if (score < ((t.wikidata || t.wikipedia) ? 0 : 5) && !RARE.has(cat)) continue;
   list.push({ e, t, cat, name, score });
 }
 list.sort((a, b) => b.score - a.score || a.e.id - b.e.id);
-const taken = (e, name, cat) => placed.near(e).some((p) => { const d = metres(p, e); return d < 6 || (d < (cat === "atm" ? 40 : 300) && (norm(p.name) === norm(name) || (alike(p.name, name) >= 2 && d < 150) || similarity(p.name, name) >= 0.9)) || (cat === "worship" && p.cats.includes("worship") && d < 45) || (["hospital", "train", "skatepark", "marina"].includes(cat) && p.cats.includes(cat) && d < 120); });
+// a pharmacy or car park called after the station does not stand in for the station itself
+const KIN = new Set(["monument", "castle", "museum", "townhall", "statue", "memorial", "fountain", "train", "theatre", "viewpoint", "university"]);
+const taken = (e, name, cat) => placed.near(e).some((p) => { const d = metres(p, e); if (KIN.has(cat) && !p.cats.some((c) => c === cat || KIN.has(c) || c === "worship" || c === "concert")) return d < 2; return d < 4 || (d < (cat === "atm" ? 40 : 300) && (norm(p.name) === norm(name) || (alike(p.name, name) >= 2 && d < 150) || similarity(p.name, name) >= 0.9)) || (cat === "worship" && p.cats.includes("worship") && d < 45) || (["hospital", "train", "skatepark", "marina"].includes(cat) && p.cats.includes(cat) && d < 120); });
 function add(p, cat) { if (cleanPlace(Object.fromEntries(FIELDS.filter((k) => k in p).map((k) => [k, p[k]])), { create: true }).errors.length) return; all.push(p); put(p); by[cat] = (by[cat] || 0) + 1; }
 for (const { e, t, cat, name } of list) {
-  const id = `${e.type}/${e.id}`, b = block(e), free = RARE.has(cat); if (known.has(id) || (!free && (count.get(b) || 0) >= PER)) continue;
-  const k = cat === "restaurant" ? kitchen(t, name) : cat === "fastfood" && /burger/i.test(`${t.cuisine} ${name}`) ? "burger" : null, first = k || cat;
-  if (!free && (perCat.get(b + first) || 0) >= 3) continue; if (taken(e, name, cat)) continue;
+  const id = `${e.type}/${e.id}`, b = block(e), free = RARE.has(cat) || ((t.wikidata || t.wikipedia) && KIN.has(cat)); if (known.has(id) || (!free && (count.get(b) || 0) >= PER)) continue;
+  const k = cat === "restaurant" ? kitchen(t, name) : cat === "fastfood" && /pizz|sushi/i.test(`${t.cuisine} ${name}`) ? kitchen(t, name) : cat === "fastfood" && /burger/i.test(`${t.cuisine} ${name}`) ? "burger" : null, first = k || cat;
+  if (!free && (perCat.get(b + first) || 0) >= (CAP[first] || 5)) continue; if (taken(e, name, cat)) continue;
   known.add(id);
-  const p = { name, cats: k ? [k, cat] : [cat], lat: +e.lat.toFixed(5), lng: +e.lng.toFixed(5), address: address(t), website: site(t.website || t["contact:website"]), hours: cat === "worship" ? "" : (t.opening_hours || "").slice(0, 300), result: "confirmed", osm: id, tags: cat === "worship" ? { faith: faithOf(t) } : keep(t), checkedAt: now, added: 1, street: 1 };
+  const p = { name, cats: cat === "worship" ? [faithOf(t), cat] : k ? [k, cat] : [cat], lat: +e.lat.toFixed(5), lng: +e.lng.toFixed(5), address: address(t), website: site(t.website || t["contact:website"]), hours: cat === "worship" ? "" : (t.opening_hours || "").slice(0, 300), result: "confirmed", osm: id, tags: cat === "worship" ? { faith: faithOf(t) } : keep(t), checkedAt: now, added: 1, street: 1 };
   for (const f of ["address", "website", "hours"]) if (!p[f]) delete p[f]; add(p, cat);
 }
 const fromOsm = all.length;
+// sights that the rules above miss, because their object carries another main tag
+for (const [id, cat, nl, en, fr] of [["way/1126164595", "townhall", "Stadhuis van Brussel", "Brussels Town Hall", "Hôtel de ville de Bruxelles"], ["relation/7340960", "townhall", "Stadhuis van Gent", "Ghent Town Hall", "Hôtel de ville de Gand"], ["relation/1435682", "townhall", "Stadhuis van Mechelen", "Mechelen Town Hall", "Hôtel de ville de Malines"], ["way/134866547", "monument", "Stadshal", "Ghent Market Hall", "Halle de Gand"]]) { const e = els.find((x) => `${x.type}/${x.id}` === id); if (!e) { console.log("sight not found", nl); continue; } const had = all.find((p) => p.osm === id && p.status !== "removed"); if (had) { Object.assign(had, { name: nl, cats: [cat] }); had.tags = { ...had.tags, name_en: en, name_fr: fr }; } else add({ name: nl, cats: [cat], lat: +e.lat.toFixed(5), lng: +e.lng.toFixed(5), result: "confirmed", osm: id, tags: { ...keep(e.tags), name_en: en, name_fr: fr }, checkedAt: now, added: 1, street: 1 }, cat); }
 // ---------- 3. what only Overture Maps knows ----------
 over.sort((a, b) => b.cf - a.cf || (a.id < b.id ? -1 : 1));
 for (const x of over) {
-  const cat = overCat(x); if (!cat || /closed/.test(x.st || "") || x.n.length > 60 || GENERIC.test(x.n.trim()) || NO.test(x.n) || /\b(bv|nv|bvba|srl|sprl|vzw|asbl|comm\.?v|sa)\b/i.test(x.n)) continue;
+  const cat = overCat(x); if (!cat || /closed/.test(x.st || "") || x.n.length > 60 || GENERIC.test(x.n.trim()) || NO.test(x.n) || /\b(bv|nv|bvba|srl|sprl|vzw|asbl|comm\.?v|sa|benelux|belgium|gmbh|group|groep|solutions|coaching|coworking|seminarie\w*|uitvaart|leadership|bureau|habitat|gala|consult\w*|office)\b/i.test(x.n)) continue;
   const sources = (x.ds || []).filter((d) => d !== "Overture"), must = cat === "hospital" || cat === "police", addr = overAddress(x), web = site(x.w);
   if (sources.length < 2 || x.cf < 0.85 || !addr || (!web && !must) || (must && !/politie|police|ziekenhuis|hospital|kliniek|clinique|h[ôo]pital|\baz\b|\buz/i.test(x.n))) continue;
-  const b = block(x); if (!must && (count.get(b) || 0) >= 5) continue; const k = cat === "restaurant" ? kitchen({ cuisine: x.k }, x.n) : null; if ((perCat.get(b + (k || cat)) || 0) >= 2 && !must) continue; if (taken(x, x.n, cat)) continue;
+  const b = block(x); if (!must && (count.get(b) || 0) >= 9) continue; const k = cat === "restaurant" ? kitchen({ cuisine: x.k }, x.n) : null; if ((perCat.get(b + (k || cat)) || 0) >= 2 && !must) continue; if (taken(x, x.n, cat)) continue;
   add({ name: x.n.trim(), cats: k ? [k, cat] : [cat], lat: +(+x.lat).toFixed(5), lng: +(+x.lng).toFixed(5), address: addr, ...(web ? { website: web } : {}), result: "confirmed", osm: `overture/${x.id}`, tags: x.ph ? { phone: x.ph } : {}, checkedAt: now, added: 1, street: 1 }, `${cat} (Overture)`);
 }
 const fromOver = all.length - fromOsm;
@@ -116,6 +135,24 @@ const fromOver = all.length - fromOsm;
 // ---------- 4. quarters known for their culture, by the name people use, at the street they are known for ----------
 const Q = [["Chinatown Antwerpen", "Van Wesenbekestraat", 4.42, 51.22], ["Diamantwijk", "Hoveniersstraat", 4.419, 51.215], ["Joodse wijk Antwerpen", "Lange Kievitstraat", 4.424, 51.212], ["Turnhoutsebaan, Borgerhout", "Turnhoutsebaan", 4.437, 51.215], ["Handelsstraat, Seefhoek", "Handelsstraat", 4.43, 51.226], ["Driekoningenstraat, Berchem", "Driekoningenstraat", 4.43, 51.197], ["Matongé", "Chaussée de Wavre - Waverse Steenweg", 4.364, 50.837], ["Brabantstraat", "Rue de Brabant - Brabantstraat", 4.361, 50.863], ["Klein Anatolië", "Chaussée de Haecht - Haachtsesteenweg", 4.37, 50.861], ["Marollen", "Rue Blaes - Blaesstraat", 4.348, 50.838], ["Sleepstraat", "Sleepstraat", 3.727, 51.062], ["Patershol", "Kraanlei", 3.724, 51.057]];
 for (const [name, street, lng, lat] of Q) { const s = els.filter((e) => e.tags.highway && e.tags.name === street && metres(e, { lng, lat }) < 1500).map((e) => [metres(e, { lng, lat }), e]).sort((a, b) => a[0] - b[0])[0]; if (!s) { console.log("quarter: street not found", name); continue; } const line = s[1].line || [[s[1].lng, s[1].lat]], [x, y] = line[line.length >> 1]; add({ name, cats: ["quarter"], lat: +y.toFixed(5), lng: +x.toFixed(5), result: "confirmed", osm: `${s[1].type}/${s[1].id}`, tags: {}, checkedAt: now, added: 1, street: 1 }, "quarter"); }
+
+// ---------- 5. finer kinds, names in Dutch, English and French, and doubles ----------
+const byId = new Map(els.map((e) => [`${e.type}/${e.id}`, e])), FINE = { statue: "statue", poppy: "memorial", castle: "castle", fountain: "fountain" }, { offerOf } = await import("../site/js/offers.js");
+const FIX = JSON.parse(fs.readFileSync("scripts/fixes.json", "utf8")), LANG = new Set(["monument", "statue", "memorial", "castle", "fountain", "townhall", "viewpoint", "museum", "park", "garden", "nature", "worship", "cemetery", "fort", "train", "hospital", "library", "theatre", "concert", "university", "zoo", "marina", "gallery", "mall"]);
+all.forEach((p, i) => {
+  const e = byId.get(p.osm), t = e && metres(e, p) < 400 ? e.tags : null, k = t && kind(t)?.[0];
+  if (p.cats.includes("worship")) p.cats = [...new Set([FAITHS.includes(p.tags?.faith) ? p.tags.faith : "church", ...p.cats])];
+  else if (p.cats[0] === "monument") { const f = FINE[offerOf(p)]; if (f) p.cats[0] = f; else if (["townhall", "viewpoint", "statue", "memorial", "castle", "fountain", "streetart"].includes(k)) p.cats[0] = k; }
+  else if (k && k !== p.cats[0] && !p.cats.includes(k)) { const wide = { fastfood: ["frituur", "icecream", "lunch"], concert: ["theatre"], deli: ["butcher", "drinks", "produce"], clothing: ["shoes"], shop: ["gifts", "pets", "sportshop", "music", "optician", "tattoo"], nightshop: ["press"], kruidvat: ["beauty"], electronics: ["phones"], thrift: ["antiques"], nerd: ["toys"], park: ["garden", "nature"], sport: ["football", "tennis", "climbing"], supermarket: [] }[p.cats[0]]; if (wide?.includes(k)) p.cats = [k, ...(p.cats[0] === "shop" ? [] : p.cats.slice(k === "press" || k === "phones" ? 1 : 0))]; }
+  if (/^(restaurant|italian|asian|mediterranean|fastfood)$/.test(p.cats[0]) || p.cats[1] === "restaurant") { const q = kitchen(p.tags || {}, p.name); if (q && !p.cats.includes(q) && (/^(restaurant|fastfood)$/.test(p.cats[0]) || ["pizza", "chinese", "thai", "vietnamese", "tapas"].includes(q))) p.cats = [q, ...p.cats]; }
+  if (t && p.cats.some((c) => LANG.has(c)) && (p.added || names(t).some((n) => alike(p.name, n) >= 2))) { const nl = (t["name:nl"] || (e.lat > 50.92 ? t.name : "") || "").trim(); if (nl && nl.length <= 60) p.name = nl; const say = { en: t["name:en"], fr: t["name:fr"] }; for (const l of ["en", "fr"]) if (say[l] && say[l] !== p.name && say[l].length <= 60) p.tags = { ...p.tags, ["name_" + l]: say[l] }; }
+  const fix = FIX[i + 1]; if (fix) { const { tags, ...rest } = fix; Object.assign(p, rest); if (tags) p.tags = { ...p.tags, ...tags }; for (const f of ["website", "hours", "address"]) if (p[f] === "") delete p[f]; if (p.tags) for (const f of Object.keys(p.tags)) if (p.tags[f] === "") delete p.tags[f]; }
+});
+const live = grid(), twins = []; for (const [i, p] of all.entries()) { if (p.status === "removed" || !inZone(p)) continue; p.nr = i + 1;
+  const said = (q) => [q.name, q.tags?.name_en, q.tags?.name_fr].filter(Boolean).map(norm), same = live.near(p).find((q) => { const d = metres(p, q); return d < 160 && q.cats.some((c) => p.cats.includes(c)) && !/^(bikeshare|charging|atm|restroom)$/.test(p.cats[0]) && (said(q).some((n) => said(p).includes(n)) || (d < 60 && p.tags?.phone && p.tags.phone === q.tags?.phone && p.cats[0] === q.cats[0] && alike(p.name, q.name) >= 2) || (q.osm && q.osm === p.osm && d < 60)); });
+  if (same && (!same.added || p.added) && !(p.links && !same.links)) { for (const f of ["address", "hours", "website"]) if (!same[f] && p[f]) same[f] = p[f]; p.status = "removed"; twins.push([p.nr, p.name, "=", same.nr, same.name].join(" ")); } else live.add(p); }
+{ const open = all.filter((p) => p.status !== "removed").sort((a, b) => a.lat - b.lat); for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length && open[j].lat - open[i].lat < 0.005; j++) { const [p, q] = [open[i], open[j]]; if (p.status === "removed" || q.status === "removed" || !isSamePlace(p, q)) continue; const gone = all.indexOf(p) > all.indexOf(q) ? p : q, stays = gone === p ? q : p; for (const f of ["address", "hours", "website"]) if (!stays[f] && gone[f]) stays[f] = gone[f]; gone.status = "removed"; twins.push(gone.name + " = " + stays.name); } }
+all.forEach((p) => delete p.nr); console.log("doubles", twins.length, twins.slice(0, 25).join(" | "));
 fs.writeFileSync("src/seed.json", "[\n" + all.map((p) => JSON.stringify(p)).join(",\n") + "\n]\n");
-const z = all.filter(inZone); console.log("her places", { ...mine, open: mine.open.length, shut: mine.shut }, "\nstill open:", mine.open.join(" | ").slice(0, 3000), "\nadded", by, "from Overture", fromOver, "\non the map", z.length, "confirmed", z.filter((p) => p.result === "confirmed").length, "blocks", count.size);
+const z = all.filter((p) => inZone(p) && p.status !== "removed"); console.log("her places", { ...mine, open: mine.open.length, shut: mine.shut }, "\nstill open:", mine.open.join(" | ").slice(0, 3000), "\nadded", by, "from Overture", fromOver, "\non the map", z.length, "confirmed", z.filter((p) => p.result === "confirmed").length, "blocks", count.size);
 const c = {}; for (const p of z) for (const k of p.cats) c[k] = (c[k] || 0) + 1; console.log(JSON.stringify(c)); console.log("faiths", JSON.stringify(z.filter((p) => p.cats.includes("worship")).reduce((m, p) => ({ ...m, [p.tags.faith]: (m[p.tags.faith] || 0) + 1 }), {})));

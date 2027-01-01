@@ -1,4 +1,6 @@
 // The night map: flat inks, few labels. Tiles: OpenFreeMap (OpenMapTiles schema, data © OpenStreetMap contributors).
+import { QUARTERS, floors } from "./quarters.js";
+const HUES = [...new Set(QUARTERS.map((q) => q.colour))].flatMap((c) => [c, c]);
 const INK = "#101d31", LAND = "#22344f", LAND2 = "#293d5b", WATER = "#2c7382", PARK = "#2f5a50", ROAD = "#5c7294", MAIN = "#8ea2bd", BIG = "#f2b134", PAPER = "#f6ead2";
 const w = (...s) => ["interpolate", ["exponential", 1.5], ["zoom"], ...s];
 const line = (id, classes, color, width, extra = {}) => ({ id, type: "line", source: "osm", "source-layer": "transportation", filter: ["in", ["get", "class"], ["literal", classes]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": width }, ...extra });
@@ -15,7 +17,7 @@ const GH = ["max", 5, ["get", "h"]], GL = ["get", "low"];
 export const SOLID = ["wall", "eave", "roof-3d", "gold-wall", "gold-eave", "gold-roof"];
 /** Small printed patterns, drawn when the map first asks for them. */
 export function pattern(id) {
-  const day = id.endsWith("-l"), name = day ? id.slice(0, -2) : id, k = (c) => (day && LIGHT[c]) || c;
+  const [plain, late] = id.split("@"), [night, glow] = (late || "0/0").split("/").map(Number), day = plain.endsWith("-l"), name = day ? plain.slice(0, -2) : plain, k = (c) => tone((day && LIGHT[c]) || c, { night, glow }, day);
   const c = document.createElement("canvas"), S = name === "p-cobble" ? 24 : 64; c.width = c.height = S;
   const x = c.getContext("2d"); x.lineCap = "round"; x.lineJoin = "round";
   const P = {
@@ -27,7 +29,7 @@ export function pattern(id) {
     // walls: rows of small windows, here and there one with the light on
     ...Object.fromEntries([["p-wall", "#3a5072", 0], ["p-wall-tower", "#55688a", 2], ["p-wall-gold", "#f6ead2", 3]].map(([id, wall, n]) => [id, () => {
       x.fillStyle = k(wall); x.fillRect(0, 0, 64, 64);
-      for (let r = 0; r < 4; r++) for (let q = 0; q < 4; q++) { x.fillStyle = (r * 5 + q * 3 + n * 2) % 7 === 0 ? "#f2b134" : k("#1b2b45"); x.fillRect(q * 16 + 5, r * 16 + 4, 6, 8); }
+      for (let r = 0; r < 4; r++) for (let q = 0; q < 4; q++) { x.fillStyle = (r * 5 + q * 3 + n * 2) % 7 === 0 || (night > 0.3 && (r * 3 + q * 7 + n) % 9 === 1) || (night > 0.7 && (r * 7 + q * 2 + n) % 11 === 3) ? (night > 0.3 ? "#ffc857" : "#f2b134") : k("#1b2b45"); x.fillRect(q * 16 + 5, r * 16 + 4, 6, 8); }
     }])),
     "p-cobble": () => { x.strokeStyle = k("#1d2e48"); x.lineWidth = 1.5; x.strokeRect(0, 0, 12, 12); x.strokeRect(12, 0, 12, 12); x.strokeRect(-6, 12, 12, 12); x.strokeRect(6, 12, 12, 12); x.strokeRect(18, 12, 12, 12); },
   }[name];
@@ -44,8 +46,17 @@ function day(l) {
   const map = l.type === "symbol" ? (l.id === "shield" ? {} : TEXT) : l.type === "line" ? { ...LIGHT, [PAPER]: "#a98f58" } : LIGHT;
   return { ...l, paint: Object.fromEntries(Object.entries(l.paint || {}).map(([k, v]) => [k, swap(v, map)])) };
 }
-export function style(mini = false, theme = "dark", lang = "nl") {
-  const s = base(mini); if (theme === "light") s.layers = s.layers.map(day);
+// after sunset: every flat ink a step towards night, the gold houses less than the rest, the words not at all
+const DUSK = [240, 118, 58], NIGHT = { true: [0.36, 0.42, 0.64], false: [0.5, 0.54, 0.7] };
+export function tone(hex, { night = 0, glow = 0 } = {}, light = false) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex) || (!night && !glow)) return hex; const gold = hex === BIG ? 0.45 : 1;
+  return "#" + [0, 1, 2].map((i) => { let v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16); v += (DUSK[i] - v) * 0.2 * glow * gold; return Math.round(v * (1 - night * gold * (1 - NIGHT[light][i]))).toString(16).padStart(2, "0"); }).join("");
+}
+const evening = (l, sky, light) => { const go = (v) => (Array.isArray(v) ? v.map(go) : typeof v === "string" ? (v.startsWith("p-") ? `${v}@${sky.night}/${sky.glow}` : tone(v, sky, light)) : v); return { ...l, paint: Object.fromEntries(Object.entries(l.paint || {}).map(([k, v]) => [k, go(v)])) }; };
+export const dynamic = (theme, sky = {}) => Object.fromEntries(Object.entries(DYNAMIC[theme]).map(([id, p]) => [id, Object.fromEntries(Object.entries(p).map(([k, v]) => [k, tone(v, sky, theme === "light")]))]));
+export function style(mini = false, theme = "dark", lang = "nl", sky = { night: 0, glow: 0 }) {
+  const s = base(mini), light = theme === "light"; if (light) s.layers = s.layers.map((l) => (l.type === "symbol" && sky.night > 0.4 ? l : day(l))); // pale words once the land is dark
+  if (sky.night || sky.glow) s.layers = s.layers.map((l) => (l.type === "symbol" ? l : evening(l, sky, light)));
   for (const l of s.layers) if (JSON.stringify(l.layout?.["text-field"])?.includes("name:nl")) l.layout["text-field"] = ["coalesce", ["get", `name:${lang}`], ["get", "name:nl"], ["get", "name"]];
   return s;
 }
@@ -53,7 +64,7 @@ const base = (mini) => ({
   version: 8,
   light: { anchor: "viewport", color: "#ffffff", intensity: 0.25, position: [1.3, 210, 40] },
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: { osm: { type: "vector", url: "https://tiles.openfreemap.org/planet" }, ...(mini ? {} : { houses: { type: "vector", tiles: ["houses://{x}/{y}"], minzoom: 14, maxzoom: 14, attribution: 'Houses: Digitaal Vlaanderen, UrbIS, <a href="https://eubucco.com">EUBUCCO</a> | <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a>' }, tagged: { type: "geojson", data: { type: "FeatureCollection", features: [] } } }) },
+  sources: { osm: { type: "vector", url: "https://tiles.openfreemap.org/planet" }, ...(mini ? {} : { houses: { type: "vector", tiles: ["houses://{x}/{y}"], minzoom: 14, maxzoom: 14, attribution: 'Houses: Digitaal Vlaanderen, UrbIS, <a href="https://eubucco.com">EUBUCCO</a> | <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a>' }, quarters: { type: "geojson", data: floors(), tolerance: 0 }, tagged: { type: "geojson", data: { type: "FeatureCollection", features: [] } } }) },
   layers: [
     { id: "land", type: "background", paint: { "background-color": LAND } },
     { id: "built", type: "fill", source: "osm", "source-layer": "landuse", filter: ["in", ["get", "class"], ["literal", ["residential", "commercial", "industrial", "retail"]]], paint: { "fill-color": LAND2 } },
@@ -97,6 +108,11 @@ const base = (mini) => ({
       line("ferry", ["ferry"], PAPER, 1.4, { layout: {}, paint: { "line-color": PAPER, "line-width": 1.4, "line-dasharray": [3, 3], "line-opacity": 0.7 } }),
     ]),
     { id: "border", type: "line", source: "osm", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": PAPER, "line-width": 1.2, "line-dasharray": [4, 3], "line-opacity": 0.6 } },
+    // the well-known quarters have a floor of their own colour
+    ...(mini ? [] : [
+      { id: "quarter", type: "fill", source: "quarters", minzoom: 12, filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: { "fill-color": ["match", ["get", "c"], ...HUES, "#9c6238"], "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 14.5, 0.5, 15.5, 0.72] } },
+      { id: "quarter-edge", type: "line", source: "quarters", minzoom: 12, filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "square" }, paint: { "line-color": ["match", ["get", "c"], ...HUES, "#9c6238"], "line-width": w(12, 1.2, 18, 9) } },
+    ]),
     // the same houses standing up: windows on the walls, an ink line under the eaves, the roof in its own flat colour
     ...(mini ? [] : [
       block("wall", { "fill-extrusion-pattern": ["step", H, "p-wall", 30, "p-wall-tower"], "fill-extrusion-base": tall(LOW), "fill-extrusion-height": tall(H) }),
@@ -111,6 +127,7 @@ const base = (mini) => ({
       { id: "street-name", type: "symbol", source: "osm", "source-layer": "transportation_name", minzoom: 14.5, layout: { "symbol-placement": "line", "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11 }, paint: { "text-color": PAPER, "text-halo-color": INK, "text-halo-width": 1.5 } },
       { id: "water-name", type: "symbol", source: "osm", "source-layer": "waterway", minzoom: 12, filter: cls("river", "canal"), layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name:nl"], ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-letter-spacing": 0.25, "symbol-spacing": 500 }, paint: { "text-color": "#a9dbe0", "text-halo-color": "#1f5e6d", "text-halo-width": 2 } },
       { id: "shield", type: "symbol", source: "osm", "source-layer": "transportation_name", minzoom: 9, filter: ["all", cls("motorway"), ["has", "ref"]], layout: { "symbol-placement": "line", "symbol-spacing": 420, "text-rotation-alignment": "viewport", "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 12 }, paint: { "text-color": INK, "text-halo-color": BIG, "text-halo-width": 4 } },
+      { id: "quarter-name", type: "symbol", source: "quarters", minzoom: 13, filter: ["==", ["geometry-type"], "Point"], layout: { "text-field": ["coalesce", ["get", "name:nl"], ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": w(13, 11, 17, 20), "text-transform": "uppercase", "text-letter-spacing": 0.1, "text-max-width": 9, "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": PAPER, "text-halo-color": INK, "text-halo-width": 2.5 } },
       label("suburb", ["suburb", "neighbourhood"], 11, 12.5, "#f0b9a6"), label("village", ["village"], 11, 10.5), label("town", ["town"], 12, 8.5), label("city", ["city"], ["interpolate", ["linear"], ["zoom"], 5, 11, 12, 20], 4), label("country", ["country"], 13, 2),
     ]),
   ],

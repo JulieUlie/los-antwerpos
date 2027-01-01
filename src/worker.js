@@ -1,10 +1,11 @@
 // Los Antwerpos, server part: public places, the admin page (one password) and the weekly fact check.
 // Every admin change goes through a batch: previewed first, logged with before and after, and undoable.
+import { busyRoads } from "./roads.js";
 import { DurableObject } from "cloudflare:workers";
 import SEED from "./seed.json";
 import { FIELDS, cleanPlace, compare, isSamePlace, overpassQuery } from "./rules.js";
 
-const VERSION = "1.0.0", SESSION_DAYS = 14, MAX_OPS = 2000, STEP = 30, DAY = 864e5;
+const VERSION = "2.0.0", SEED_VERSION = 2, SESSION_DAYS = 14, MAX_OPS = 2000, STEP = 30, DAY = 864e5;
 
 class HttpError extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; } }
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers } });
@@ -51,6 +52,8 @@ async function api(request, env, url) {
   if (p === "/api/health") return json({ ok: true, version: VERSION });
   if (p === "/api/places" && m === "GET") return json(await store.publicPlaces(), 200, { "cache-control": "public, max-age=60" });
 
+  if (p === "/api/traffic" && m === "GET") return json(await store.traffic(), 200, { "cache-control": "public, max-age=300" });
+
   if (m !== "GET" && request.headers.get("origin") && request.headers.get("origin") !== url.origin) throw new HttpError(403, "Requests from another site are refused");
   if (p === "/api/login" && m === "POST") {
     if (!env.ADMIN_PASSWORD) throw new HttpError(503, "The admin page is closed: no password has been set");
@@ -92,8 +95,25 @@ export class Store extends DurableObject {
         const id = this.insert(x);
         if (x.result) this.sql.exec("UPDATE places SET checked_at=?, result=?, osm=? WHERE id=?", x.checkedAt || 0, x.result, x.osm || "", id);
         if (x.tags || x.links) this.sql.exec("INSERT INTO extra (id,tags,links) VALUES (?,?,?)", id, JSON.stringify(x.tags || {}), x.links || 0);
-      } this.set("seeded", Date.now()); });
+      } this.set("seeded", Date.now()); this.set("seedVersion", SEED_VERSION); this.set("seedSize", SEED.length); });
+      else if ((this.get("seedVersion") || 1) < SEED_VERSION) ctx.storage.transactionSync(() => this.upgrade());
     });
+  }
+  /** How busy the roads are now, 0 to 1, from the open road sensors of Agentschap Wegen en Verkeer. Read at most every ten minutes, and only when somebody looks. */
+  async traffic() {
+    const had = this.get("traffic"); if (had && Date.now() - had.at < 600000) return had;
+    let cars = null; try { const r = await fetch("http://miv.opendata.belfla.be/miv/verkeersdata", { signal: AbortSignal.timeout(8000) }); if (r.ok) cars = busyRoads(await r.text()); } catch (e) { console.error("road sensors", e.message); }
+    const now = { at: Date.now(), cars }; this.set("traffic", now); return now;
+  }
+  /** A newer starting list on a store that is already in use: place n of the list is place n of the store. What the admin changed stays as it is. */
+  upgrade() {
+    const mine = new Set(this.sql.exec("SELECT changes FROM batches WHERE undone_at IS NULL").toArray().flatMap((b) => JSON.parse(b.changes).map((c) => c.id))), had = new Set(this.sql.exec("SELECT id FROM places").toArray().map((r) => r.id)), old = this.get("seedSize") || 11766;
+    SEED.forEach((x, i) => {
+      let id = i + 1; if (mine.has(id) && id <= old) return;
+      if (had.has(id) && id <= old) this.write(id, { address: "", hours: "", website: "", status: "open", ...x }); else id = this.insert(x); // the next free number, so a place the admin added keeps its own
+      this.sql.exec("UPDATE places SET checked_at=?, result=?, osm=? WHERE id=?", x.checkedAt || 0, x.result || "never", x.osm || "", id); this.sql.exec("INSERT OR REPLACE INTO extra (id,tags,links) VALUES (?,?,?)", id, JSON.stringify(x.tags || {}), x.links || 0);
+    });
+    this.set("seedVersion", SEED_VERSION); this.set("seedSize", SEED.length);
   }
   get(k) { const r = this.sql.exec("SELECT v FROM meta WHERE k=?", k).toArray()[0]; return r ? JSON.parse(r.v) : null; }
   set(k, v) { this.sql.exec("INSERT OR REPLACE INTO meta VALUES (?,?)", k, JSON.stringify(v)); }
@@ -106,7 +126,8 @@ export class Store extends DurableObject {
 
   publicPlaces() {
     const extra = new Map(this.sql.exec("SELECT * FROM extra").toArray().map((r) => [r.id, r]));
-    return { lastCheck: this.get("lastCheck") || this.sql.exec("SELECT MAX(checked_at) t FROM places").one().t || null, places: this.all().filter((x) => x.status !== "removed").map((x) => ({ id: x.id, name: x.name, cats: x.cats, lat: x.lat, lng: x.lng, address: x.address, hours: x.hours, website: x.website, status: x.status, result: x.result, checkedAt: x.checked_at, osm: x.osm, tags: JSON.parse(extra.get(x.id)?.tags || "{}"), links: extra.get(x.id)?.links || 0 })) };
+    return { lastCheck: this.get("lastCheck") || this.sql.exec("SELECT MAX(checked_at) t FROM places").one().t || null, // fields with their usual value are left out, to keep the download small; app.js fills them in again
+      places: this.all().filter((x) => x.status !== "removed").map((x) => { const e = extra.get(x.id), tags = JSON.parse(e?.tags || "{}"); return { id: x.id, name: x.name, cats: x.cats, lat: x.lat, lng: x.lng, ...(x.address && { address: x.address }), ...(x.hours && { hours: x.hours }), ...(x.website && { website: x.website }), ...(x.status !== "open" && { status: x.status }), result: x.result === "confirmed" ? undefined : x.result, checkedAt: x.checked_at, osm: x.osm || undefined, ...(Object.keys(tags).length && { tags }), ...(e?.links && { links: e.links }) }; }) };
   }
   adminData() {
     return {

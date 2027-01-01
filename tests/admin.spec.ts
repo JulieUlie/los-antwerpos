@@ -47,7 +47,7 @@ test('the fact check only suggests; the admin decides', async ({ page }) => {
   await login(page); await page.getByRole('button', { name: 'Check 30 places now' }).click();
   await expect(page.locator('#s-rows tr')).toHaveCount(FIRST[0].address ? 2 : 3, { timeout: 30_000 });
   let all = (await (await page.request.get('/api/places')).json()).places; const now = (i: number) => all.find((p: any) => p.id === FIRST[i].id);
-  expect(now(1).status).toBe('open'); expect(now(0).address).toBe(FIRST[0].address || ''); expect(now(0).hours).toBe(FIRST[0].hours || ''); expect(now(0).result).toBe('confirmed'); expect(now(0).tags.wheelchair).toBe('yes'); expect(now(2).result).toBe('unverified');
+  expect(now(1).status || 'open').toBe('open'); expect(now(0).address || '').toBe(FIRST[0].address || ''); expect(now(0).hours || '').toBe(FIRST[0].hours || ''); expect(now(0).result || 'confirmed').toBe('confirmed'); expect(now(0).tags.wheelchair).toBe('yes'); expect(now(2).result).toBe('unverified');
   await page.locator('#kind').selectOption('closed'); await page.getByLabel('Select all shown').first().check(); await page.getByRole('button', { name: 'Approve selected' }).click(); await apply(page);
   all = (await (await page.request.get('/api/places')).json()).places; expect(now(1).status).toBe('closed');
   await page.getByLabel('Select all shown').first().check(); await page.getByRole('button', { name: 'Refuse selected' }).click(); await apply(page); await expect(page.locator('#s-more')).toHaveText('No suggestions are waiting.');

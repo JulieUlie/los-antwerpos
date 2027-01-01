@@ -26,32 +26,33 @@ test('search, open a ticket and close it @phone', async ({ page }) => {
   await page.keyboard.press('Escape'); await expect(page.locator('#ticket')).toBeHidden();
 });
 test('categories filter together and can be cleared', async ({ page }) => {
-  await enter(page);
-  await page.getByRole('button', { name: /^Zoos/ }).click(); await expect(page.locator('#count')).toHaveText(`${inCats('zoo')} places`);
-  await page.getByRole('button', { name: /^Forts/ }).click(); await expect(page.locator('#count')).toHaveText(`${inCats('zoo', 'fort')} places`);
+  await enter(page); const name = async (c: string) => page.locator(`[data-cat=${c}]`).click();
+  await name('museum'); await expect(page.locator('#count')).toContainText(`${inCats('museum')} places`);
+  await name('bar'); await expect(page.locator('#count')).toContainText(`${inCats('museum', 'bar')} places`);
   await page.getByRole('button', { name: 'Show everything' }).click(); await expect(page.locator('#results')).toBeHidden();
 });
 test('a shared link opens the place without the title screen @phone', async ({ page }) => { await page.goto('/#place-1'); await expect(page.locator('#boot')).toBeHidden(); await expect(page.locator('#t-name')).toContainText('Wibra'); });
-test('every faith has its own drawing and one shared category', async ({ page }) => {
-  await enter(page); await page.getByRole('button', { name: /^Worship/ }).click();
-  await expect(page.locator('#count')).toHaveText(`${inCats('worship')} places`);
+test('every faith has its own drawing and its own line in the legend', async ({ page }) => {
+  await enter(page); await expect(page.locator('#legend [data-cat]').first()).toBeAttached();
+  for (const c of ['cathedral', 'church', 'orthodox', 'mosque', 'synagogue', 'temple', 'pagoda']) await expect(page.locator(`[data-cat=${c}]`), c).toHaveCount(1);
+  await expect(page.locator('[data-cat=worship]')).toHaveCount(0);
   for (const w of ['Mosque', 'Synagogue', 'Cathedral', 'Temple']) { await page.getByLabel('Search the map').fill(w); await expect(page.locator('#results small').filter({ hasText: w }).first()).toBeVisible(); }
 });
-test('legend: bold is on the map, light is not at this zoom', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 }); await enter(page);
-  const weight = (c: string) => page.locator(`[data-cat=${c}]`).evaluate((n) => getComputedStyle(n).fontWeight);
-  await expect.poll(() => weight('museum')).toBe('700');
-  for (let i = 0; i < 6; i++) { await page.getByRole('button', { name: 'Zoom out' }).click(); await page.waitForTimeout(350); }
-  await expect.poll(() => weight('museum')).toBe('600'); await expect(page.locator('[data-cat=museum] .sr')).toHaveText(', not in view at this zoom');
+test('the legend shows only what is on the map, and grows when you zoom in', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await enter(page); const lines = () => page.locator('#legend li:not([hidden])').count();
+  await expect.poll(lines).toBeGreaterThan(5); await page.mouse.move(800, 450);
+  for (let i = 0; i < 14; i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(60); } await expect.poll(lines, { timeout: 15_000 }).toBeLessThan(8); const few = await lines();
+  await page.getByRole('button', { name: /^Antwerp/ }).click(); await expect.poll(lines, { timeout: 15_000 }).toBeGreaterThan(few + 3);
 });
 test('the legend fits without scrolling, one line per item @phone', async ({ page }, info) => {
-  const sizes = info.project.name === 'phone' ? [[412, 839], [375, 812]] : [[1920, 1080], [1440, 860], [1366, 650]];
+  const sizes = info.project.name === 'phone' ? [[412, 839], [375, 812]] : [[1920, 1080], [1440, 860], [1366, 650], [1280, 720]];
   await enter(page); await legend(page); await expect(page.locator('.cat')).not.toHaveCount(0);
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
+    if (width > 1000) expect(await page.locator('#panel').evaluate((n) => n.getBoundingClientRect().right / innerWidth), 'a fifth of the screen').toBeLessThanOrEqual(0.2001);
     expect(await page.locator('#panel').evaluate((n) => n.scrollHeight - n.clientHeight), `${width}x${height}`).toBeLessThanOrEqual(0);
-    // worst case for the width: every label at its full size
-    expect(await page.locator('.cat-name').evaluateAll((l) => { l.forEach((n) => n.closest('.cat')!.classList.remove('away')); return l.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().height > 22).map((n) => n.textContent); })).toEqual([]);
+    await page.waitForTimeout(400); const cells = await page.locator('.cat').evaluateAll((l) => { const box = document.querySelector('#panel')!.getBoundingClientRect(); return l.filter((n) => n.getClientRects().length).map((n) => { const r = n.getBoundingClientRect(); return { inside: r.left >= box.left && r.right <= box.right + 1 && r.bottom <= box.bottom + 1, n: n.querySelector('.n')!.textContent, name: n.getAttribute('aria-label') || n.getAttribute('title') }; }); });
+    expect(cells.length).toBeGreaterThan(0); for (const c of cells) { expect(c.inside, c.name!).toBe(true); expect(c.n).toMatch(/\d/); expect(c.name!.length).toBeGreaterThan(2); }
   }
 });
 test('four trains run between the cities, and stand still with reduced motion', async ({ page }) => {
@@ -108,3 +109,67 @@ test('one button shows metro, tram and bus @phone', async ({ page }) => {
 });
 test('the sources page has no accessibility findings', async ({ page }) => { await page.goto('/bronnen'); await expect(page.locator('h1')).toBeVisible(); expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]); });
 test('a place with exactly that name comes first', async ({ page }) => { await enter(page); await page.getByLabel('Search the map').fill('atomium'); await expect(page.locator('#results b').first()).toHaveText('Atomium'); });
+test('the pigeon grows and shrinks with the zoom', async ({ page }) => {
+  await enter(page); await page.getByLabel('Search the map').fill('cathedral of our lady'); await page.locator('#results button').first().click(); await page.waitForTimeout(3500);
+  const wide = () => page.locator('.pigeon .bird').evaluate((n) => n.getBoundingClientRect().width), near = await wide();
+  for (let i = 0; i < 2; i++) { await page.getByRole('button', { name: 'Zoom out' }).click(); await page.waitForTimeout(500); } const far = await wide(); expect(far).toBeLessThan(near * 0.6);
+  await page.getByRole('button', { name: 'Zoom in' }).click(); await page.waitForTimeout(500); expect(await wide()).toBeGreaterThan(far * 1.3);
+});
+test('nothing covers the middle of the screen @phone', async ({ page }, info) => {
+  const sizes = info.project.name === 'phone' ? [[412, 839], [375, 667]] : [[1920, 1080], [1280, 720], [1000, 700], [844, 390], [768, 1024]];
+  await page.goto('/#place-289'); await expect(page.locator('#ticket')).toBeVisible();
+  const over = () => page.evaluate(() => [0.4, 0.5, 0.6].flatMap((x) => [0.43, 0.5, 0.57].map((y) => document.elementFromPoint(innerWidth * x, innerHeight * y)!)).filter((e) => e.closest('#panel, #ticket, #problem, #bar, .turn, #tilt, #transit')).length);
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height }); await page.waitForTimeout(300); expect(await over(), `ticket ${width}x${height}`).toBe(0);
+    if (width < 1280) await page.evaluate(() => { document.querySelector<HTMLElement>('#ticket')!.hidden = true; document.querySelector<HTMLElement>('#menu')!.click(); });
+    await page.locator('#search').fill('museum'); await page.waitForTimeout(200); expect(await over(), `search ${width}x${height}`).toBe(0);
+    await page.locator('#search').fill(''); expect(await over(), `legend ${width}x${height}`).toBe(0);
+    if (width < 1280) await page.evaluate(() => { document.querySelector<HTMLElement>('#menu')!.click(); document.querySelector<HTMLElement>('#ticket')!.hidden = false; });
+  }
+});
+test('the map turns 45 degrees either way, with buttons and keys', async ({ page }) => {
+  await page.goto('/#place-335'); await page.waitForFunction(() => (window as any).losAntwerpos?.().zoom >= 15.9); const at = () => page.evaluate(() => Math.round((window as any).losAntwerpos().bearing)); const first = await at();
+  await page.locator('#turn-right').click(); await expect.poll(at).toBe(first + 45); await page.locator('#turn-left').click(); await expect.poll(at).toBe(first); await page.locator('#map canvas').first().focus(); await page.keyboard.press('q'); await expect.poll(at).toBe(first - 45);
+});
+test('cars, cyclists and walkers move along the streets, and not with reduced motion', async ({ page, browser }) => {
+  await page.unroute('https://tiles.openfreemap.org/**'); await page.goto('/#place-335'); const now = () => page.evaluate(() => (window as any).losAntwerpos()); await expect.poll(async () => Object.keys((await now()).traffic).sort().join(), { timeout: 30_000 }).toBe('bike,car,walk');
+  const a = JSON.stringify((await now()).some); await expect.poll(async () => JSON.stringify((await now()).some)).not.toBe(a);
+  const still = await browser.newPage({ reducedMotion: 'reduce' }); await still.goto('/#place-335'); await still.waitForTimeout(5000); expect(await still.evaluate(() => (window as any).losAntwerpos().traffic)).toEqual({}); await still.close();
+});
+test('the ticket hangs under the buttons, as wide as their row, and nothing scrolls', async ({ page }) => {
+  for (const [width, height] of [[1440, 860], [1280, 720]]) {
+    await page.setViewportSize({ width, height }); await page.goto('/#place-289'); await expect(page.locator('#ticket')).toBeVisible();
+    const box = async (s: string) => (await page.locator(s).first().boundingBox())!, card = await box('#ticket'), zoom = await box('.maplibregl-ctrl-group'), last = await box('#turn-right');
+    expect(card.y).toBeGreaterThanOrEqual(last.y + last.height); expect(Math.abs(card.x - zoom.x)).toBeLessThan(8); expect(Math.abs(card.x + card.width - last.x - last.width)).toBeLessThan(3);
+    expect(await page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, document.documentElement.scrollHeight <= innerHeight, document.querySelector('#map canvas')!.getBoundingClientRect().width === innerWidth, document.querySelector('#map canvas')!.getBoundingClientRect().height === innerHeight])).toEqual([true, true, true, true]);
+  }
+  await expect(page.locator('#mini-map')).toHaveCount(0);
+});
+test('an icon in the legend tells its name when you point at it or reach it with the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await enter(page); const c = page.locator('.cat:visible').first(); await expect(c).toBeVisible(); const name = (await c.getAttribute('title'))!.split(' (')[0];
+  await c.hover(); await expect(page.locator('#panel')).toContainText(name); await page.mouse.move(800, 450); await expect(page.locator('#panel')).not.toContainText(name); await c.focus(); await expect(page.locator('#panel')).toContainText(name);
+});
+test('W A S D walk over the map, but not while you type', async ({ page }) => {
+  await page.goto('/#place-335'); await page.waitForFunction(() => (window as any).losAntwerpos?.().zoom >= 15.9); const at = () => page.evaluate(() => (window as any).losAntwerpos().center as number[]);
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur()); await page.waitForTimeout(1000);
+  for (const [key, axis, sign] of [['w', 1, 1], ['s', 1, -1], ['d', 0, 1], ['a', 0, -1]] as const) { const a = await at(); await page.keyboard.down(key); await page.waitForTimeout(500); await page.keyboard.up(key); await page.waitForTimeout(600); const b = await at(); expect(Math.sign(b[axis] - a[axis]), key).toBe(sign); await page.waitForTimeout(200); expect(await at(), 'stands still again').toEqual(b); }
+  const a = await at(); await page.locator('#search').focus(); await page.keyboard.type('wasd'); await page.waitForTimeout(500); expect(await at()).toEqual(a); await expect(page.locator('#search')).toHaveValue('wasd');
+});
+test('after the real sunset it is night on the map, in light and in dark mode', async ({ browser }) => {
+  for (const theme of ['light', 'dark']) for (const [time, night] of [['2027-01-01T12:00:00Z', 0], ['2027-01-01T18:00:00Z', 1]] as const) {
+    const page = await browser.newPage(); await page.clock.setFixedTime(new Date(time)); await page.addInitScript((x) => localStorage.setItem('la-theme', x), theme); await page.goto('/#place-335');
+    await expect.poll(() => page.evaluate(() => (window as any).losAntwerpos?.().sky?.night), theme + time).toBe(night); await page.close();
+  }
+});
+test('the people differ per neighbourhood', async ({ page }) => {
+  await page.unroute('https://tiles.openfreemap.org/**'); const who = async (id: number) => { await page.goto('about:blank'); await page.goto('/#place-' + id); await expect.poll(() => page.evaluate(() => Object.values((window as any).losAntwerpos?.().who || {}).reduce((a: any, b: any) => a + b, 0)), { timeout: 30_000 }).toBeGreaterThan(8); return page.evaluate(() => (window as any).losAntwerpos().who); };
+  const a = await who(11758); expect((a.coat || 0) + (a.longskirt || 0)).toBeGreaterThan(2); expect(Object.keys(a).length).toBeGreaterThan(3); const b = await who(11766); expect(b.coat || 0).toBe(0);
+});
+test('walking works straight after the title screen and after closing a ticket, also on azerty', async ({ page }) => {
+  await enter(page); await page.waitForTimeout(1500); const at = () => page.evaluate(() => (window as any).losAntwerpos().center[0]); let a = await at(); await page.keyboard.down('d'); await page.waitForTimeout(400); await page.keyboard.up('d'); await page.waitForTimeout(500); expect(await at()).toBeGreaterThan(a); await expect(page.locator('#search')).toHaveValue('');
+  a = await at(); await page.evaluate(() => { const k = (t: string) => window.dispatchEvent(new KeyboardEvent(t, { key: 'q', code: 'KeyA' })); k('keydown'); setTimeout(() => k('keyup'), 400); }); await page.waitForTimeout(1000); expect(await at()).toBeLessThan(a);
+});
+test('choosing a category leaves the middle of the screen free @phone', async ({ page }) => {
+  await enter(page); await legend(page); await page.locator('.cat:visible').first().click(); await expect(page.locator('#results')).toBeVisible(); await page.waitForTimeout(400);
+  expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)!.closest('#panel'))).toBe(false);
+});

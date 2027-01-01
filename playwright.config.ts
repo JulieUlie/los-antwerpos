@@ -9,6 +9,7 @@ export default defineConfig({
   use: { baseURL: BASE, trace: 'retain-on-failure' },
   projects: [
     { name: 'rules', testMatch: /rules\.spec/ },
+    { name: 'hours', testMatch: /hours\.spec/, use: { ...devices['Desktop Chrome'] } },
     { name: 'map', testMatch: /map\.spec/, use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', testMatch: /map\.spec/, grep: /@phone/, use: { ...devices['Pixel 7'] } },
     { name: 'admin', testMatch: /admin\.spec/, use: { ...devices['Desktop Chrome'] }, dependencies: ['map', 'phone'] },
