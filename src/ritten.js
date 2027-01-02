@@ -1,0 +1,11 @@
+// When the trams and buses really come: Transitous (transitous.org), a free service by volunteers that joins the timetables and live delays of De Lijn, MIVB and TEC.
+// Asked per square of the city, at most once a minute for all visitors together, and only while somebody looks.
+export const W = 0.06, H = 0.04, AGENT = "los-antwerpos/3.2 (+https://github.com/JulieUlie/los-antwerpos)";
+const SKIP = 0.014, sec = (t) => Math.round(Date.parse(t) / 1000);
+export const ask = (x, y, now = Date.now()) => { const at = (ms) => new Date(now + ms).toISOString().slice(0, 19) + "Z"; return `https://api.transitous.org/api/v1/map/trips?zoom=15&min=${(y * H - SKIP).toFixed(3)},${(x * W - SKIP).toFixed(3)}&max=${((y + 1) * H + SKIP).toFixed(3)},${((x + 1) * W + SKIP).toFixed(3)}&startTime=${at(-60000)}&endTime=${at(330000)}`; };
+/** One entry per tram or bus: [id, 1 tram / 2 bus, number, minutes late or null when nothing is known, colour, 1 = MIVB, [lng, lat, arrives, leaves, ...] in seconds since `at`, [the way to the next stop, as an encoded line, ...]]. */
+export function trips(list, now = Date.now()) {
+  const at = Math.round(now / 1000), all = new Map();
+  for (const s of list) { const mode = s.mode === "TRAM" ? 1 : s.mode === "BUS" ? 2 : 0, t = s.trips?.[0]; if (!mode || !t?.routeShortName || !s.from || !s.to) continue; (all.get(t.tripId) || all.set(t.tripId, { mode, ref: String(t.routeShortName).slice(0, 5), colour: /^[0-9a-f]{6}$/i.test(s.routeColor || "") ? "#" + s.routeColor : "", stib: /stib|mivb/i.test(t.tripId) ? 1 : 0, legs: [] }).get(t.tripId)).legs.push(s); }
+  return { at, trips: [...all].map(([id, { mode, ref, colour, stib, legs }]) => { legs.sort((a, b) => sec(a.departure) - sec(b.departure)); const stops = [], put = (p, arr, dep) => stops.push(+p.lon.toFixed(5), +p.lat.toFixed(5), arr - at, dep - at); legs.forEach((l, i) => { put(l.from, i ? sec(legs[i - 1].arrival) : sec(l.departure), sec(l.departure)); if (i === legs.length - 1) put(l.to, sec(l.arrival), sec(l.arrival)); }); const last = legs.at(-1); return [id.slice(-24), mode, ref, last.realTime ? Math.round((sec(last.arrival) - sec(last.scheduledArrival)) / 60) : null, colour, stib, stops, legs.map((l) => l.polyline || "")]; }) };
+}

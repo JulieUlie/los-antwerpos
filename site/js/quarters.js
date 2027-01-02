@@ -1,7 +1,8 @@
 // The well-known quarters, each with a floor of its own colour (Julie, 1 Jan 2027), so it is clear where you are.
 // Only quarters that go by this name in public; the outline is a rough one around their streets. A colour says nothing about who lives there
 // (Belgium keeps no figures on religion per neighbourhood): it only sets neighbours apart. Gold, green and blue stay for buildings, parks and water.
-const KX = 70, KY = 111.2, CELL = 0.025; // km per degree, km per square
+const KX = 70, KY = 111.2, CELL = 0.0125; // km per degree, km per square
+import { outlines } from "./outline.js";
 const PURPLE = "#9a7bc0", TEAL = "#2c8a80", RED = "#d9482b", PINK = "#f0a08f", BROWN = "#9c6238";
 /** line: along these points, or around one; km: how far to either side. Where two meet, the first one has the ground. */
 export const QUARTERS = [
@@ -24,13 +25,13 @@ export function away(q, [lng, lat]) {
   return best;
 }
 export const quarterAt = (at) => QUARTERS.find((q) => away(q, at) <= q.km);
-/** Squares like the edge of the land: one shape for the floor, one for the line around it, one point for the name. */
+/** Straight, slanting borders: one shape for the floor, one for the line around it, one point for the name. */
 export function floors() {
   const features = [], dx = CELL / KX, dy = CELL / KY;
   for (const q of QUARTERS) {
     const xs = q.line.map((p) => p[0]), ys = q.line.map((p) => p[1]), i0 = Math.floor((Math.min(...xs) - q.km / KX) / dx), i1 = Math.ceil((Math.max(...xs) + q.km / KX) / dx), j0 = Math.floor((Math.min(...ys) - q.km / KY) / dy), j1 = Math.ceil((Math.max(...ys) + q.km / KY) / dy);
-    const mine = (i, j) => quarterAt([(i + 0.5) * dx, (j + 0.5) * dy]) === q, at = (i, j) => [+(i * dx).toFixed(6), +(j * dy).toFixed(6)], floor = [], edge = [];
-    for (let j = j0; j <= j1; j++) for (let i = i0, run = null; i <= i1 + 1; i++) { const m = mine(i, j); if (m && run === null) run = i; if (!m && run !== null) { floor.push([[at(run, j), at(i, j), at(i, j + 1), at(run, j + 1), at(run, j)]]); run = null; } if (m !== mine(i - 1, j)) edge.push([at(i, j), at(i, j + 1)]); if (m !== mine(i, j - 1)) edge.push([at(i, j), at(i + 1, j)]); }
+    const own = new Map(), cells = []; for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) { const o = quarterAt([(i + 0.5) * dx, (j + 0.5) * dy])?.id; own.set(i + "," + j, o); if (o === q.id) cells.push([i, j]); }
+    const edge = outlines((i, j) => own.get(i + "," + j), q.id, cells).filter((r) => r.length > 4).map((r) => r.map(([i, j]) => [+(i * dx).toFixed(6), +(j * dy).toFixed(6)])), floor = edge.map((r) => [r]);
     const properties = { id: q.id, c: q.colour, name: q.nl, "name:nl": q.nl, "name:en": q.en || q.nl, "name:fr": q.fr || q.nl };
     features.push({ type: "Feature", properties, geometry: { type: "MultiPolygon", coordinates: floor } }, { type: "Feature", properties, geometry: { type: "MultiLineString", coordinates: edge } }, { type: "Feature", properties, geometry: { type: "Point", coordinates: q.line[q.line.length >> 1] } });
   }

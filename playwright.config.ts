@@ -14,5 +14,5 @@ export default defineConfig({
     { name: 'phone', testMatch: /map\.spec/, grep: /@phone/, use: { ...devices['Pixel 7'] } },
     { name: 'admin', testMatch: /admin\.spec/, use: { ...devices['Desktop Chrome'] }, dependencies: ['map', 'phone'] },
   ],
-  webServer: { command: `node -e "require('fs').rmSync('${STATE}',{recursive:true,force:true})" && npx wrangler dev --port ${PORT} --ip 127.0.0.1 --var ADMIN_PASSWORD:${PASSWORD} --var OVERPASS_URL:http://127.0.0.1:${PORT + 1}/ --persist-to ${STATE}`, url: `${BASE}/api/health`, reuseExistingServer: false, timeout: 120_000 },
+  webServer: { command: `node -e "require('fs').rmSync('${STATE}',{recursive:true,force:true})" && npx wrangler dev --port ${PORT} --ip 127.0.0.1 --var ADMIN_PASSWORD:${PASSWORD} --var RIDES_URL:http://127.0.0.1:9/ --var OVERPASS_URL:http://127.0.0.1:${PORT + 1}/ --persist-to ${STATE}`, url: `${BASE}/api/health`, reuseExistingServer: false, timeout: 120_000 },
 });

@@ -81,7 +81,7 @@ test('with reduced motion nothing keeps moving', async ({ page }) => {
   await page.getByRole('button', { name: 'Enter the city' }).click(); await expect(page.locator('#boot')).toBeHidden();
 });
 test('a failed load says so and can be retried', async ({ page }) => {
-  await page.route('**/api/places', (r) => r.fulfill({ status: 500, body: '{}' }), { times: 1 });
+  await page.route('**/places.json', (r) => r.fulfill({ status: 500, body: '{}' }), { times: 1 });
   await enter(page); await page.getByRole('button', { name: 'Try again' }).click(); await expect(page.locator('#cities small').first()).toHaveText(/\d{3}/);
 });
 test('no accessibility findings @phone', async ({ page }) => {
@@ -132,9 +132,25 @@ test('the map turns 45 degrees either way, with buttons and keys', async ({ page
   await page.locator('#turn-right').click(); await expect.poll(at).toBe(first + 45); await page.locator('#turn-left').click(); await expect.poll(at).toBe(first); await page.locator('#map canvas').first().focus(); await page.keyboard.press('q'); await expect.poll(at).toBe(first - 45);
 });
 test('cars, cyclists and walkers move along the streets, and not with reduced motion', async ({ page, browser }) => {
-  await page.unroute('https://tiles.openfreemap.org/**'); await page.goto('/#place-335'); const now = () => page.evaluate(() => (window as any).losAntwerpos()); await expect.poll(async () => Object.keys((await now()).traffic).sort().join(), { timeout: 30_000 }).toBe('bike,car,walk');
+  await page.unroute('https://tiles.openfreemap.org/**'); await page.goto('/#place-335'); const now = () => page.evaluate(() => (window as any).losAntwerpos()); await expect.poll(async () => Object.keys((await now()).traffic).sort().join(), { timeout: 30_000 }).toBe('bike,bus,car,taxi,tram,walk');
   const a = JSON.stringify((await now()).some); await expect.poll(async () => JSON.stringify((await now()).some)).not.toBe(a);
   const still = await browser.newPage({ reducedMotion: 'reduce' }); await still.goto('/#place-335'); await still.waitForTimeout(5000); expect(await still.evaluate(() => (window as any).losAntwerpos().traffic)).toEqual({}); await still.close();
+});
+test('nobody disappears while you watch: the same people live on', async ({ page }) => {
+  await page.unroute('https://tiles.openfreemap.org/**'); await page.goto('/#place-20003'); const l = () => page.evaluate(() => (window as any).losAntwerpos().lives); await expect.poll(async () => (await l()).seen.length, { timeout: 30_000 }).toBeGreaterThan(15);
+  const first = await l(); await page.waitForTimeout(6000); const then = await l(), here = new Set(then.seen), lost = first.seen.filter((i: number) => !here.has(i)).length - (then.boarded - first.boarded); expect(lost, 'only somebody at the edge may walk out of the picture').toBeLessThanOrEqual(3); expect(then.seen.length).toBeGreaterThan(10);
+});
+test('no track through the middle of the loop at Astridplein: tunnels are not drawn in the street', async ({ page }) => {
+  await page.unroute('https://tiles.openfreemap.org/**'); await page.route('**/js/app.js*', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()) + '\nwindow.__map = map;' }); }); await page.goto('/#place-20003');
+  const rails = () => page.evaluate(() => { const m = (window as any).__map; if (!m?.isStyleLoaded()) return null; return m.queryRenderedFeatures({ layers: ['rail', 'rail-ink', 'rail-tie'] }).map((f: any) => f.properties.brunnel || 'street'); });
+  let seen: string[] = []; await expect.poll(async () => (seen = (await rails()) || seen).length, { timeout: 30_000 }).toBeGreaterThan(3); expect(seen).not.toContain('tunnel'); await expect(page.locator('#area')).toContainText(/\w/); await expect(page.locator('.roots'), 'no flags with shares under the name').toHaveCount(0);
+});
+test('a tram arrives when the timetable says so, with its number, and people get on or off', async ({ page }) => {
+  await page.unroute('https://tiles.openfreemap.org/**'); const enc = (l: number[][]) => { let y = 0, x = 0, o = ''; const w = (v: number) => { let n = v < 0 ? ~(v << 1) : v << 1; while (n >= 32) { o += String.fromCharCode((32 | (n & 31)) + 63); n >>= 5; } o += String.fromCharCode(n + 63); }; for (const [a, b] of l) { const p = Math.round(b * 1e5), q = Math.round(a * 1e5); w(p - y); w(q - x); y = p; x = q; } return o; };
+  const A = [4.4185, 51.2189], B = [4.4207, 51.2186], C = [4.4232, 51.2183], at = Math.round(Date.now() / 1000); let asked = 0;
+  await page.route('**/api/ritten/**', (r) => { asked++; return r.fulfill({ json: { at, trips: [['test', 1, '11', 2, '#c8d300', 0, [...A, -10, 1, ...B, 26, 34, ...C, 90, 95], [enc([A, B]), enc([B, C])]]] } }); });
+  await page.goto('/#place-20003'); const l = () => page.evaluate(() => (window as any).losAntwerpos().lives); await expect.poll(async () => (await l()).lines.join(), { timeout: 30_000 }).toBe('11'); await expect(page.locator('#lijnnummers b')).toHaveText('11 +2′');
+  await expect.poll(async () => (await l()).calls, { timeout: 45_000, intervals: [250] }).toBeGreaterThan(0); const late = Date.now() / 1000 - at - 26; expect(Math.abs(late), 'seconds off').toBeLessThan(8); expect(asked, 'at most once a minute').toBe(1);
 });
 test('the ticket hangs under the buttons, as wide as their row, and nothing scrolls', async ({ page }) => {
   for (const [width, height] of [[1440, 860], [1280, 720]]) {

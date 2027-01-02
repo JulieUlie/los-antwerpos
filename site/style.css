@@ -231,3 +231,6 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; }
 /* on a phone: one thing at a time. With a filter on only the chosen drawings stay, and the ticket waits behind the legend */
 @media (max-width: 760px) { #panel.filtered #legend li:not(:has([aria-pressed=true])) { display: none; } #panel.filtered #legend-box ~ #results, #panel.filtered #results { max-height: 24dvh; } body.panel-open #ticket { visibility: hidden; } }
 @media (max-width: 760px) { #panel.filtered #legend-box:not([hidden]) ~ #results { margin-top: 0 !important; } }
+
+/* the number of the line above a tram or bus */
+#lijnnummers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; } #lijnnummers b { position: absolute; left: 0; top: 0; padding: 0 5px; border: 2px solid #101d31; font: 700 13px/18px BarlowC, sans-serif; white-space: nowrap; will-change: transform; }

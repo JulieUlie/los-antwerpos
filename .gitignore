@@ -5,3 +5,4 @@ playwright-report/
 .dev.vars
 # raw export of the Google Maps lists: never publish
 data/
+*.blend

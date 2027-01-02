@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { QUARTERS, floors, quarterAt } from '../site/js/quarters.js';
+import { net } from '../site/js/streets.js'; import { AGENT, trips } from '../src/ritten.js';
 import { sky, sunHeight } from '../site/js/sun.js';
-import { HOMES, choose, person, share } from '../site/js/people.js'; import { MODELS } from '../site/js/models.js';
+import { HOMES, choose, dress, person, share } from '../site/js/people.js'; import { ground, mixAt, read, wijkAt } from '../site/js/wijken.js'; import { GROUPS, NATIONS, flag } from '../site/js/nations.js'; import { MODELS, PEOPLE } from '../site/js/models.js';
 import { SENSORS } from '../src/sensors.js'; import { busyRoads } from '../src/roads.js'; import { HOURLY } from '../site/js/hourly.js';
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -78,7 +80,7 @@ test('who has a home quarter spends at least 85% of the time there, and does go 
   }
   const who = (at: number[]) => { const n: Record<string, number> = {}; for (let i = 0; i < 4000; i++) { const p = person(at, [], random); n[p.name] = (n[p.name] || 0) + 1; } return n; };
   const there = who(HOMES[0].at); expect((there.coat + there.longskirt) / 4000).toBeGreaterThan(0.4); expect(Object.keys(there).length, 'a mix, also there').toBeGreaterThan(9); const ghent = who([3.7225, 51.053]); expect(ghent.coat || 0).toBe(0);
-  for (const n of new Set([...HOMES.flatMap((h) => h.who), ...Object.keys(there)])) expect(MODELS.some((m: any) => m[0] === n), n).toBe(true);
+  for (const n of new Set([...HOMES.flatMap((h) => h.who), ...Object.keys(there)])) expect(PEOPLE.some((m: any) => m[0] === n), n).toBe(true);
 });
 test('the sun sets in the game when it sets outside', () => {
   const at = (s: string) => Date.parse(s), sunset = (from: string) => { let t = at(from); while (sunHeight(t) > -0.833) t += 20000; return t; };
@@ -89,4 +91,53 @@ test('quarters have a floor in a colour that differs from their neighbours, and 
   const f = floors().features; expect(f).toHaveLength(QUARTERS.length * 3); const mid = (q: any) => q.line[q.line.length >> 1];
   for (const q of QUARTERS) { expect(quarterAt(mid(q))?.id, q.id).toBe(q.id); for (const o of QUARTERS) if (o !== q && Math.hypot((mid(q)[0] - mid(o)[0]) * 70, (mid(q)[1] - mid(o)[1]) * 111.2) < 1.3) expect(o.colour, q.id + ' ' + o.id).not.toBe(q.colour); }
   expect(JSON.stringify(QUARTERS)).not.toMatch(/moslim|muslim|christ|pakistan|mostly|grotendeels/i);
+});
+const all = read(JSON.parse(fs.readFileSync('site/wijken.json', 'utf8')));
+test('the official neighbourhoods: real places, colours that differ from the neighbours, official shares', () => {
+  expect(all.length).toBeGreaterThan(190); for (const c of ['antwerp', 'brussels', 'ghent']) expect(all.filter((w: any) => w.c === c).length, c).toBeGreaterThan(20);
+  for (const [name, at] of [['Kiel', [4.383, 51.1885]], ['Stuivenberg', [4.4285, 51.2275]], ['Sint-Andries', [4.3955, 51.2145]], ['Rabot - Blaisantvest', [3.7125, 51.0625]], ['Ledeberg', [3.744, 51.038]], ['Marollen', [4.347, 50.8365]]] as any) expect(wijkAt(at)?.n, name).toBe(name);
+  expect(wijkAt([4.478, 51.028]), 'no figures per neighbourhood in Mechelen').toBeUndefined(); expect(mixAt([4.478, 51.028]).BE).toBeGreaterThan(5); expect(mixAt([4.6, 51.1])).toBe(null);
+  for (const w of all as any[]) { const s = Object.values(w.m).reduce((a: any, b: any) => a + b, 0) as number; expect(s, w.n).toBeGreaterThan(4); expect(s, w.n).toBeLessThan(100.6); for (const c in w.m) expect(NATIONS[c as 'BE'] || GROUPS[c as 'NAF'], c).toBeTruthy(); }
+  // step over every border: another neighbourhood, another colour
+  const DX = 0.025 / 70, DY = 0.025 / 111.2; let borders = 0; for (let x = 4.3; x < 4.5; x += DX * 3) for (let y = 51.15; y < 51.27; y += DY * 9) { const a = wijkAt([x, y]), b = wijkAt([x + DX, y]); if (a && b && a !== b) { borders++; expect(a.h, `${a.n} ${b.n}`).not.toBe(b.h); } } expect(borders).toBeGreaterThan(100);
+  const f = ground().features; expect(f).toHaveLength(all.length * 2); expect(JSON.stringify(NATIONS) + JSON.stringify(GROUPS)).not.toMatch(/moslim|muslim|islam|christ|jood|jew/i);
+});
+test('every country has several figures, with its own colours and mixed faces, as many as the figures say', () => {
+  let seed = 11; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const c in NATIONS) { const l = Array.from({ length: 300 }, () => dress(c, random)); expect(new Set(l.map((p: any) => p.name)).size, c).toBe(5); expect(new Set(l.map((p: any) => p.skin)).size, c).toBeGreaterThan(2); expect(new Set(l.map((p: any) => p.hair)).size, c).toBeGreaterThan(1); for (const p of l as any[]) { for (const k of ['one', 'two', 'three', 'skin', 'hair']) expect(p[k], c).toMatch(/^#[0-9a-f]{6}$/); expect(PEOPLE.some((m: any) => m[0] === p.name)).toBe(true); } if (NATIONS[c as 'BE'].flag) expect(flag(c)).toContain('<svg'); }
+  const at = [4.383, 51.1885], n: Record<string, number> = {}; for (let i = 0; i < 6000; i++) { const p: any = person(at, [], random, mixAt(at)); if (p.land) n[p.land] = (n[p.land] || 0) + 1; } // Kiel
+  expect(Object.keys(n).length).toBeGreaterThan(12); expect(n.MA).toBeGreaterThan(n.TR); expect(n.TR).toBeGreaterThan(n.AF); expect(n.AF).toBeGreaterThan(n.PL); for (const c in n) expect(n[c], c).toBeGreaterThan(20);
+});
+test('loose streets become one net: crossings, ends against a street, and a way to everywhere', () => {
+  const n = net([{ line: [[0, 0], [100, 0], [200, 0]] }, { line: [[100, 0], [100, 120]] }, { line: [[150, 90], [150, 1]] }, { line: [[900, 900], [930, 900]] }]); // the last one leads nowhere
+  expect(n.roads.length).toBe(5); const from = n.nearest([100, 110])!, to = n.nearest([150, 80])!; expect(n.path(from.r, from.pos, 0, to.r)!.length).toBe(3); expect(n.next(from.r, -1).length).toBe(2);
+  const one = net([{ line: [[0, 0], [200, 0]], one: true }, { line: [[200, 0], [200, 200]] }]), a = one.nearest([100, 0])!, b = one.nearest([200, 100])!; expect(one.path(b.r, 100, 0, a.r, true), 'against a one-way street').toBe(null); expect(one.path(a.r, 100, 1, b.r, true)).toBeTruthy();
+});
+test('the timetable keeps trams and buses, their delay and nothing else', () => {
+  const t = Date.UTC(2027, 0, 2, 10), iso = (s: number) => new Date(t + s * 1000).toISOString(), leg = (mode: string, a: number, b: number, plan: number) => ({ mode, trips: [{ tripId: 'x-delijn-' + mode, routeShortName: '7' }], routeColor: '123456', realTime: true, from: { lon: 4.4, lat: 51.2 }, to: { lon: 4.41, lat: 51.21 }, departure: iso(a), arrival: iso(b), scheduledArrival: iso(plan), polyline: 'abc' });
+  const r = trips([leg('TRAM', 60, 120, 0), leg('TRAM', 0, 60, 0), leg('AIRPLANE', 0, 60, 0)], t); expect(r.trips.length).toBe(1); expect(r.trips[0].slice(1, 6)).toEqual([1, '7', 2, '#123456', 0]); expect(r.trips[0][6]).toEqual([4.4, 51.2, 0, 0, 4.4, 51.2, 60, 60, 4.41, 51.21, 120, 120]); expect(AGENT).not.toContain('@');
+});
+test('a visit does not read the store: the list is a fixed file that equals the starting data', () => {
+  const d = JSON.parse(fs.readFileSync('site/places.json', 'utf8')), s = JSON.parse(fs.readFileSync('src/seed.json', 'utf8')); expect(d.places.length).toBe(s.filter((x: any) => x.status !== 'removed').length); for (const p of d.places) expect(p.name).toBe(s[p.id - 1].name);
+});
+test('the Chinatown gate is a model with two lions, not a block of offices', () => {
+  const names = MODELS.map((m: any) => m[0]), gate = names.indexOf('gate'), lion = names.indexOf('lion'); expect(gate).toBeGreaterThan(0); expect(lion).toBe(gate + 1);
+  const seedPlace = JSON.parse(fs.readFileSync('src/seed.json', 'utf8')).at(-1); expect(seedPlace.name).toBe('Pagodepoort'); expect(seedPlace.cats).toEqual(['monument']);
+});
+
+test('every statue in and around Antwerp has a shape of its own', async () => {
+  const { bake, carve } = await import('../site/js/beelden.js'), list = JSON.parse(readFileSync('site/beelden.json', 'utf8')); expect(list.length).toBeGreaterThan(700);
+  expect(new Set(list.map((s: any) => s[0])).size).toBe(list.length); const shapes = new Set<string>(), bad: string[] = [];
+  for (const [recipe, high] of list) { const [parts, h] = carve(recipe); if (parts.length < 6 || Math.abs(h - high) > 0.2) bad.push(recipe); shapes.add(Buffer.from(bake(recipe).data).toString('base64')); } expect(bad).toEqual([]); expect(shapes.size).toBe(list.length);
+});
+test('markets: only with opening hours the map can read, and with stalls', () => {
+  const list = JSON.parse(readFileSync('site/markten.json', 'utf8')); expect(list.length).toBeGreaterThan(20); for (const [hours, stalls] of list) { expect(typeof hours).toBe('string'); expect(stalls.length).toBeGreaterThan(0); }
+});
+test('no shares of where people come from in the interface', () => {
+  for (const f of ['site/js/app.js', 'site/js/i18n.js', 'site/js/wijken.js', 'site/index.html', 'site/style.css']) expect(readFileSync(f, 'utf8'), f).not.toMatch(/class(Name)?[=:]\s*["'`][^"'`]*\broots\b/);
+});
+
+test('the ferries sail their own route and never jump', async () => {
+  const { routes, sail } = await import('../site/js/boats.js'), l = routes(JSON.parse(readFileSync('site/veren.json', 'utf8'))); expect(l.some((r: any) => /Sint-Anna/.test(r.name))).toBe(true); expect(l.some((r: any) => /Waterbus/.test(r.name))).toBe(true);
+  const jumps: string[] = []; for (const r of l) { let was = sail(r, 1000); for (let t = 1001; t < 2200; t++) { const now = sail(r, t); now.forEach((b: any, i: number) => { if (Math.hypot((b.lng - was[i].lng) * 70000, (b.lat - was[i].lat) * 111320) > 20) jumps.push(`${r.name} ${t}`); }); was = now; } } expect(jumps).toEqual([]);
 });

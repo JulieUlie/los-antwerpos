@@ -1,8 +1,8 @@
 import * as maplibre from "/vendor/maplibre-gl.mjs";
 import { CAT, CATEGORIES, GROUPS } from "./categories.js";
 import { ICON, LABEL, facts, offerOf } from "./offers.js";
-import { dynamic, RISE, SOLID, pattern, style } from "./mapstyle.js";
-import { sky } from "./sun.js"; import { quarterAt } from "./quarters.js";
+import { dynamic, RISE, SOLID, pattern, ratio, style } from "./mapstyle.js";
+import { sky } from "./sun.js"; import { quarterAt } from "./quarters.js"; import { ground, read, wijkAt } from "./wijken.js";
 import { lang, locale, offerName, save, setLang, t, translate, words } from "./i18n.js";
 import { brussels, dayName, readable, state, time } from "./hours.js";
 import { cuisine } from "./cuisine.js";
@@ -52,14 +52,14 @@ function lean({ zoom }) { const k = solid * Math.max(0, Math.min(1, (zoom - LEAN
 
 // the houses stand in tiles of their own; a square without houses is simply empty
 let squares = null; maplibre.addProtocol("houses", async ({ url }, stop) => { squares ||= fetch("/houses/index.json").then((r) => r.json()).then((d) => new Set(d.tiles)); const k = url.slice(9); if (!(await squares).has(k)) return { data: new ArrayBuffer(0) }; const r = await fetch(`/houses/${k}.pbf`, { signal: stop.signal }); if (!r.ok) throw new Error(`houses ${r.status}`); return { data: await r.arrayBuffer() }; });
-let weak = (navigator.hardwareConcurrency || 8) <= 4 && phone.matches; const side = () => innerWidth * 0.2 + 10; // the panel takes a fifth of the screen
+let weak = (navigator.hardwareConcurrency || 8) <= 4 && phone.matches, level = weak ? 2 : 0; const side = () => innerWidth * 0.2 + 10; // the panel takes a fifth of the screen
 const map = new maplibre.Map({ pixelRatio: Math.min(devicePixelRatio || 1, weak ? 1.25 : 2), container: "map", style: style(false, theme, lang, air), center: [CITIES[0][1], CITIES[0][2]], zoom: 13.2, minZoom: farthest(innerWidth, innerHeight), maxBounds: BOUNDS, maxPitch: 60, pitchWithRotate: false, touchPitch: false, dragRotate: false, transformCameraUpdate: lean, attributionControl: false, fadeDuration: 0 });
 map.touchZoomRotate.disableRotation();
 if (!phone.matches) map.setPadding({ left: side() });
 map.addControl(new maplibre.AttributionControl({ compact: false }));
 map.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
 
-map.setMissingStyleImageResolver(async (id) => { const p = pattern(id); if (p && !map.hasImage(id)) map.addImage(id, p, { pixelRatio: 2 }); });
+map.setMissingStyleImageResolver(async (id) => { const p = pattern(id); if (p && !map.hasImage(id)) map.addImage(id, p, { pixelRatio: ratio(id) }); });
 const pigeon = new Pigeon(maplibre, map);
 
 // the land outside the cities does not exist: squares go missing until nothing is left
@@ -128,14 +128,16 @@ function run(t, s) {
   if (t.pos >= t.km || t.pos <= 0) { t.pos = Math.max(0, Math.min(t.km, t.pos)); t.dir *= -1; t.hold = 3; }
   place(t);
 }
-const shapes = things(map, { from: RISE[0], light: () => weak, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night) });
-const streets = traffic(map, { from: 15.1, calm: () => calm.matches, weak: () => weak, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night), spots: (b) => places.filter((p) => b.contains([p.lng, p.lat])) });
+const shapes = things(map, { from: RISE[0], light: () => weak, phone: () => phone.matches || level > 0, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night) });
+const streets = traffic(map, { solid: () => shapes.solids(), from: 15.1, calm: () => calm.matches, weak: () => weak, phone: () => phone.matches || level > 0, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night), spots: (b) => places.filter((p) => b.contains([p.lng, p.lat])) });
 // a device that cannot keep up gets fewer trees and no cars, by itself
-let slow = 0, last = 0; map.on("render", () => { const now = performance.now(), d = now - last; last = now; if (weak || document.hidden || d > 400 || !map.isMoving()) return; slow = d > 45 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45) { weak = true; map.setPixelRatio(Math.min(devicePixelRatio || 1, 1.25)); shapes.refill(); } });
-window.losAntwerpos = () => ({ things: shapes.count(), traffic: streets.count(), who: streets.who(), some: streets.some(), gold: Object.keys(houses.at).length, bird: pigeon.high, birdSize: +pigeon.scale || 0,  sky: air, center: map.getCenter().toArray().map((v) => +v.toFixed(6)), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), walls: map.getLayer("wall") ? map.getLayoutProperty("wall", "visibility") !== "none" : false }); // read by the tests
+// at least 30 pictures a second on every device (Julie): whoever falls below gives up detail, step by step: 1 a smaller crowd and sharpness, 2 no small things and parked cars, 3 no ground floors and eaves
+let last = 0, slept = performance.now() + 2500, sum = 0, n = 0; const ease = () => { level++; weak = level > 1; map.setPixelRatio(Math.min(devicePixelRatio || 1, [2, 1.5, 1.25, 1][level])); if (level > 2) for (const l of ["plint", "eave", "gold-eave", "zebra-floor", "street-dash"]) if (map.getLayer(l)) map.setLayerZoomRange(l, 23, 24); shapes.refill(); streets.wake(); slept = performance.now() + 2500; sum = n = 0; };
+map.on("render", () => { const now = performance.now(), d = now - last; last = now; if (level > 2 || document.hidden || now < slept || d > 700 || map.getZoom() < RISE[0]) { sum = n = 0; return; } sum += d; if (++n < 30 && sum < 1500) return; if (sum / n > 30) ease(); sum = n = 0; });
+window.losAntwerpos = () => ({ things: shapes.count(), statues: shapes.statues(), traffic: streets.count(), who: streets.who(), lands: streets.lands(), some: streets.some(), lives: streets.lives(), clips: streets.clips(), zebras: streets.zebras(), boats: streets.boats(), gold: Object.keys(houses.at).length, bird: pigeon.high, birdSize: +pigeon.scale || 0,  sky: air, center: map.getCenter().toArray().map((v) => +v.toFixed(6)), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), level, walls: map.getLayer("wall") ? map.getLayoutProperty("wall", "visibility") !== "none" : false }); // read by the tests
 let ready = false;
 map.on("load", async () => {
-  await Promise.all(Object.keys(ICON).map(async (k) => map.addImage(k, await drawBlip(k), { pixelRatio: 2 })));
+  const all = Object.keys(ICON); for (let i = 0; i < all.length; i += 10) { await Promise.all(all.slice(i, i + 10).map(async (k) => map.addImage(k, await drawBlip(k), { pixelRatio: 2 }))); await new Promise((r) => setTimeout(r)); } // a few at a time, so a phone stays responsive
   addChunks(map); addRails(map); addTrains();
   map.addSource("places", { type: "geojson", data: geo(), cluster: true, clusterRadius: 34, clusterMaxZoom: 12 });
   map.addLayer({ id: "heap", type: "circle", source: "places", filter: ["has", "point_count"], paint: { "circle-color": "#d9482b", "circle-stroke-color": "#101d31", "circle-stroke-width": 2.5, "circle-radius": ["step", ["get", "point_count"], 13, 20, 17, 100, 23] } });
@@ -155,6 +157,8 @@ const gold = () => {
 };
 /** The highest point of the building of this place: [lng, lat, metres]. */
 const perch = (p) => houses.at[spot(p)] || [p.lng, p.lat, 0];
+// the official neighbourhoods: floors, names and who walks there
+fetch("/wijken.json").then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { read(d); const lay = () => { map.getSource("wijken").setData(ground()); changed = true; streets.wake(); }; if (map.getSource("wijken")) lay(); else map.once("load", lay); }).catch(() => {});
 fetch("/tagged.json").then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { houses = d; redraw(); if (current) sit(current); }).catch(() => {}); // without it the map still works, only all in blue
 const redraw = () => { if (ready) { map.getSource("places").setData(geo()); gold(); } };
 
@@ -218,11 +222,12 @@ function areaName() {
   if (!ready) return;
   const c = map.project(map.getCenter()); let best = null;
   const near = (layers, max) => { for (const f of map.querySourceFeatures("osm", { sourceLayer: "place", filter: ["in", ["get", "class"], ["literal", layers]] })) { const [lng, lat] = f.geometry.coordinates; if (!inZone({ lng, lat })) continue; const q = map.project(f.geometry.coordinates), d = Math.hypot(q.x - c.x, q.y - c.y); if (d < max && (!best || d < best.d)) best = { d, n: f.properties[`name:${lang}`] || f.properties["name:nl"] || f.properties.name }; } };
-  const here = map.getCenter(), q = map.getZoom() > 14 && quarterAt([here.lng, here.lat]); if (q) best = { n: q[lang] || q.nl };
+  const here = map.getCenter(), q = map.getZoom() > 14 && quarterAt([here.lng, here.lat]), w = map.getZoom() > 13 && wijkAt([here.lng, here.lat]); if (q) best = { n: q[lang] || q.nl }; else if (w) best = { n: (lang === "fr" && w.f) || w.n };
   if (!best && map.getZoom() > 13.6) near(["suburb", "neighbourhood"], 420);
   if (!best) near(["city", "town", "village"], 500);
-  if (!best || best.n === area) return;
-  area = best.n; const n = $("#area"); n.textContent = area; n.classList.remove("in"); void n.offsetWidth; n.classList.add("in");
+  if (!best || best.n + (w?.n || "") + lang === area) return;
+  area = best.n + (w?.n || "") + lang; const n = $("#area"); n.textContent = best.n;
+  n.classList.remove("in"); void n.offsetWidth; n.classList.add("in");
 }
 // only when something changed: the traffic makes the map draw all the time, and "idle" follows every drawing
 let changed = true, seenAt = 0; map.on("moveend", () => (changed = true)); map.on("sourcedata", (e) => { if (e.sourceId === "osm" || e.sourceId === "places") changed = true; });
@@ -377,8 +382,10 @@ setInterval(lookUp, 60000); document.addEventListener("visibilitychange", () => 
 
 async function load() {
   try {
-    const r = await fetch("/api/places"); if (!r.ok) throw 0;
-    const d = await r.json(); places = d.places.map((p) => ({ address: "", hours: "", website: "", status: "open", result: "confirmed", osm: "", tags: {}, links: 0, ...p })).filter(inZone); byId = new Map(places.map((p) => [p.id, p]));
+    // the list is a fixed file (free to serve) and shows at once; what the admin changed since comes after it, and the map works without
+    const later = fetch("/api/changes").then((x) => (x.ok ? x.json() : null)).catch(() => null), r = await fetch("/places.json"); if (!r.ok) throw 0;
+    const d = await r.json(), take = () => { places = d.places.map((p) => ({ address: "", hours: "", website: "", status: "open", result: "confirmed", osm: "", tags: {}, links: 0, ...p })).filter(inZone); byId = new Map(places.map((p) => [p.id, p])); };
+    take(); later.then((c) => { if (!c) return; const skip = new Set([...c.gone, ...c.places.map((p) => p.id)]); lastCheck = c.lastCheck || lastCheck; if (skip.size) { d.places = d.places.filter((p) => !skip.has(p.id)).concat(c.places); take(); buildLegend(); refresh(); } words3(); });
     lastCheck = d.lastCheck; buildLegend(); refresh(); words3();
     const id = Number(location.hash.match(/^#place-(\d+)$/)?.[1]); if (id) { const p = byId.get(id); if (p) { map.jumpTo({ center: [p.lng, p.lat], zoom: 16 }); select(id, { move: false }); } }
   } catch { $("#count").textContent = ""; $("#problem").hidden = false; }

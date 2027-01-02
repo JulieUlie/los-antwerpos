@@ -2,4 +2,4 @@ User-agent: *
 Disallow: /admin/
 Disallow: /api/
 
-Sitemap: https://los-antwerpos.julietous.workers.dev/sitemap.xml
+Sitemap: https://losantwerpos.julietous.workers.dev/sitemap.xml

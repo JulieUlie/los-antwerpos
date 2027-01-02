@@ -1,9 +1,11 @@
 // The small 3D models on the map, in the flat inks of the site: drawn here from simple shapes, except the statues, the fountain and the old
 // sailing ship, which are free models from Poly Pizza (scripts/models/, makers on site/bronnen.html). Writes site/models.bin and site/js/models.js.
 // Metres, z up. Per corner 16 bytes: place (3 x int16, 1/100 m, or coarser for big ones), part that takes the colour of its copy, colour, normal.
-import fs from "node:fs";
-const INK = { white: "#fffaf0", cream: "#f6ead2", gold: "#f2b134", red: "#d9482b", brick: "#a8433a", teal: "#2c8a80", blue: "#3b8fa0", ink: "#1b2b45", green: "#5f9e62", leaf: "#6bab75", dark: "#2f6a55", stone: "#c3ccd4", grey: "#8b98a8", wood: "#9c6238", patina: "#6fb3a0", pink: "#f0a08f", tint: "tint" };
-const rgb = (c) => (c === "tint" ? [255, 255, 255, 1] : [1, 3, 5].map((i) => parseInt((INK[c] || c).slice(i, i + 2), 16)).concat(0));
+import fs from "node:fs"; import zlib from "node:zlib"; import { carve } from "../site/js/beelden.js"; import { KIT } from "./open-data/kit.js";
+const INK = { white: "#fffaf0", cream: "#f6ead2", gold: "#f2b134", red: "#d9482b", brick: "#a8433a", teal: "#2c8a80", blue: "#3b8fa0", ink: "#1b2b45", green: "#5f9e62", leaf: "#6bab75", dark: "#2f6a55", stone: "#c3ccd4", grey: "#8b98a8", wood: "#9c6238", patina: "#6fb3a0", pink: "#f0a08f", blush: "#ef9a86", tint: "tint" };
+/** Colours that the map fills in per passer-by: the last byte of a colour. 255 = tint. */
+const SLOT = { skin: 1, hair: 2, two: 3, three: 4 };
+const rgb = (c) => (c === "tint" ? [255, 255, 255, 1] : SLOT[c] ? [255, 255, 255, SLOT[c] / 255] : [1, 3, 5].map((i) => parseInt((INK[c] || c).slice(i, i + 2), 16)).concat(0));
 let T = []; // triangles: [a, b, c, colour]
 const tri = (a, b, c, k) => T.push([a, b, c, k]), quad = (a, b, c, d, k) => { tri(a, b, c, k); tri(a, c, d, k); };
 /** A ring of points at two heights: boxes, pipes, cones and roofs are all this. */
@@ -27,18 +29,12 @@ function glb(file, height, ink, base = 0) {
   for (const [a, c, d, mat] of out) { const f = ([x, y, z]) => [(x - (lo[0] + hi[0]) / 2) * s, -(z - (lo[2] + hi[2]) / 2) * s, (y - lo[1]) * s + base], z = ((a[1] + c[1] + d[1]) / 3 - lo[1]) * s; tri(f(a), f(c), f(d), typeof ink === "function" ? ink(mat, z, [a, c, d]) : ink); }
 }
 const plinth = (w, h, k = "cream") => { box(0, 0, 0, w * 1.5, w * 1.5, 0.4, "stone"); box(0, 0, 0.4, w, w, h - 0.7, k); box(0, 0, h - 0.3, w * 1.2, w * 1.2, 0.3, "stone"); };
-/** A person of 1.8 metres in mid-step. skirt: to the calf, otherwise legs; tail: a coat to the knee; low: the skirt reaches the ankle. Without top the clothes take the colour given on the map. */
-const someone = ({ skin, hair, top = "tint", legs = "ink", skirt, long, tail, low, wide = 1 }) => {
-  if (skirt) { for (const y of [-0.1, 0.1]) bar([y, y, 0.4], [y * 1.6, y, 0.04], 0.12, "ink"); pipe(0, 0, low ? 0.14 : 0.3, 0.27, low ? 0.74 : 0.58, skirt, 0.19, 9); } else { bar([0.02, -0.1, 0.85], [0.22 * wide, -0.1, 0.04], 0.16, legs); bar([-0.02, 0.1, 0.85], [-0.22 * wide, 0.1, 0.04 * wide * wide], 0.16, legs); }
-  if (tail) box(0, 0, 0.42, 0.44, 0.54, 0.5, tail, 0.32, 0.46); box(0, 0, 0.8, 0.3, 0.46, 0.62, top, 0.28, 0.42); bar([0, -0.27, 1.35], [-0.18, -0.27, 0.85], 0.11, top); bar([0, 0.27, 1.35], [0.18, 0.27, 0.85], 0.11, top); ball(0.02, 0, 1.6, 0.16, skin, 0.18, 7, 4); ball(-0.01, 0, 1.64, 0.18, hair, 0.17, 7, 3, 0); if (long) box(-0.13, 0, 1.38, 0.1, 0.28, 0.3, hair);
-};
 const M = {
   // green
   tree: () => { pipe(0, 0, 0, 0.3, 2.4, "wood", 0.2, 5); ball(0, 0, 4.2, 2.3, "green", 2.1, 7, 4); ball(0.9, 0.5, 5.4, 1.5, "leaf", 1.4, 6, 4); },
   poplar: () => { pipe(0, 0, 0, 0.28, 1.6, "wood", 0.2, 5); ball(0, 0, 4.9, 1.6, "leaf", 3.7, 7, 5); },
   pine: () => { pipe(0, 0, 0, 0.3, 1.4, "wood", 0.25, 5); pipe(0, 0, 1.3, 2.2, 3, "dark", 0.5, 7); pipe(0, 0, 3.2, 1.7, 2.6, "green", 0.3, 7); pipe(0, 0, 5, 1.2, 2.6, "dark", 0.01, 7); },
   // on the road and the water
-  car: () => { box(0, 0, 0.35, 4.2, 1.8, 0.65, "tint"); box(-0.2, 0, 1, 2.5, 1.65, 0.6, "ink", 1.6, 1.4); box(-0.2, 0, 1.6, 1.6, 1.4, 0.06, "tint"); for (const [x, y] of [[-1.3, 0.85], [1.3, 0.85], [-1.3, -0.85], [1.3, -0.85]]) box(x, y, 0, 0.7, 0.25, 0.65, "ink"); },
   motorboat: () => { hull(8, 2.7, 1.3, "tint", "cream"); box(-0.6, 0, 1.3, 3.2, 1.9, 1, "white", 2.6, 1.6); box(0.5, 0, 1.6, 1.2, 1.95, 0.5, "ink"); box(-3.2, 0, 1.3, 0.3, 2, 0.5, "tint"); },
   yacht: () => { hull(9.5, 2.8, 1.2, "tint", "wood"); box(-0.4, 0, 1.2, 3.4, 1.5, 0.6, "white", 3, 1.2); pipe(0.9, 0, 1.2, 0.09, 11.5, "cream", 0.06, 4); bar([0.9, 0, 2.6], [-3.7, 0, 2.5], 0.16, "cream"); loft([[0.7, -0.18, 2.75], [-3.3, -0.18, 2.7], [-3.3, 0.18, 2.7], [0.7, 0.18, 2.75]], [[0.7, -0.1, 3.15], [-3, -0.1, 3], [-3, 0.1, 3], [0.7, 0.1, 3.15]], "tint"); bar([0.9, 0, 12.5], [4.5, 0, 1.3], 0.05, "ink"); },
   oldship: () => glb("sail2", 13, (m) => ({ DarkWood: "wood", LightWood: "brick", Sail: "cream", Steel: "ink" })[m] || "wood"),
@@ -82,24 +78,56 @@ const M = {
   plane: () => { pipe(0, 0, 0, 0.6, 5, "stone", 0.4, 6); bar([-9, 0, 6.6], [8, 0, 6.6], 2.4, "white"); ball(8, 0, 6.6, 1.5, "white", 1.5, 8, 4); loft([[3, 0, 6.2], [-1, 0, 6.2], [-4.5, 9, 6.6], [-2.5, 9, 6.6]], [[3, 0, 6.6], [-1, 0, 6.6], [-4.5, 9, 6.8], [-2.5, 9, 6.8]], "stone"); loft([[-1, 0, 6.2], [3, 0, 6.2], [-2.5, -9, 6.6], [-4.5, -9, 6.6]], [[-1, 0, 6.6], [3, 0, 6.6], [-2.5, -9, 6.8], [-4.5, -9, 6.8]], "stone"); loft([[-6, -0.2, 7.4], [-6, 0.2, 7.4], [-9, 0.2, 7.4], [-9, -0.2, 7.4]], [[-8.4, -0.2, 11], [-8.4, 0.2, 11], [-9.8, 0.2, 11], [-9.8, -0.2, 11]], "red"); },
   lighthouse: () => { for (let i = 0; i < 4; i++) pipe(0, 0, i * 2.4, 2 - i * 0.22, 2.4, i % 2 ? "white" : "red", 1.78 - i * 0.22, 10); pipe(0, 0, 9.6, 1.7, 0.3, "ink", 1.7, 10); pipe(0, 0, 9.9, 0.9, 1.6, "gold", 0.9, 8); pipe(0, 0, 11.5, 1.3, 1.3, "red", 0.05, 8); },
   // moving along the streets (site/js/traffic.js); the nose points east
-  van: () => { box(0, 0, 0.4, 5.2, 2, 1.1, "tint"); box(-0.5, 0, 1.5, 4.1, 1.95, 0.9, "tint", 3.8, 1.75); box(1.75, 0, 1.45, 0.5, 1.7, 0.7, "ink", 0.2, 1.5); for (const [x, y] of [[-1.6, 0.9], [1.6, 0.9], [-1.6, -0.9], [1.6, -0.9]]) box(x, y, 0, 0.75, 0.3, 0.75, "ink"); for (const y of [-0.65, 0.65]) box(2.6, y, 0.75, 0.1, 0.35, 0.25, "gold"); },
-  cyclist: () => { for (const x of [-0.55, 0.55]) { const r = (a) => [x + Math.cos(a) * 0.36, 0, 0.38 + Math.sin(a) * 0.36]; for (let i = 0; i < 8; i++) bar(r((i * Math.PI) / 4), r(((i + 1) * Math.PI) / 4), 0.09, "ink"); } bar([-0.55, 0, 0.38], [-0.15, 0, 0.9], 0.08, "red"); bar([-0.15, 0, 0.85], [0.45, 0, 0.9], 0.08, "red"); bar([0.55, 0, 0.38], [0.42, 0, 1.1], 0.08, "red"); bar([0.4, -0.28, 1.1], [0.4, 0.28, 1.1], 0.07, "ink"); for (const y of [-0.13, 0.13]) { bar([-0.2, y, 1], [0.15, y, 0.75], 0.17, "ink"); bar([0.15, y, 0.75], [0, y, 0.3], 0.14, "ink"); } bar([-0.2, 0, 0.95], [0.02, 0, 1.55], 0.38, "tint"); for (const y of [-0.22, 0.22]) bar([0, y, 1.45], [0.4, y, 1.12], 0.11, "tint"); ball(0.1, 0, 1.8, 0.17, "pink", 0.19, 7, 4); ball(0.08, 0, 1.85, 0.19, "wood", 0.17, 7, 3, 0); },
-  // people, all with the same build; site/js/people.js says who walks where
-  walker: () => someone({ skin: "#e8b595", hair: "wood" }), walker2: () => someone({ skin: "#8a5a3c", hair: "ink" }), walker3: () => someone({ skin: "#c68a5e", hair: "ink", skirt: "tint", long: 1 }), walker4: () => someone({ skin: "#f0c4a4", hair: "gold", skirt: "ink", long: 1 }),
-  elder: () => { someone({ skin: "#e8b595", hair: "stone", legs: "grey" }); bar([0.34, 0.3, 0], [0.24, 0.28, 0.95], 0.07, "wood"); }, suit: () => { someone({ skin: "#c68a5e", hair: "ink", top: "ink", legs: "ink" }); box(0.13, 0, 1.06, 0.06, 0.14, 0.34, "white"); box(0.18, 0.3, 0.5, 0.42, 0.12, 0.3, "wood"); },
-  student: () => { someone({ skin: "#e8b595", hair: "ink", legs: "blue" }); box(-0.24, 0, 0.92, 0.22, 0.38, 0.48, "gold"); }, tourist: () => { someone({ skin: "#f0c4a4", hair: "wood", legs: "cream" }); pipe(0.02, 0, 1.78, 0.28, 0.05, "cream", 0.28, 9); pipe(0.02, 0, 1.8, 0.17, 0.12, "cream", 0.15, 8); box(0.2, 0, 1.12, 0.14, 0.22, 0.15, "ink"); },
-  traveller: () => { someone({ skin: "#8a5a3c", hair: "ink", legs: "ink" }); box(-0.62, 0.28, 0.08, 0.26, 0.4, 0.58, "red"); bar([-0.55, 0.28, 0.66], [-0.2, 0.28, 0.9], 0.05, "ink"); }, runner: () => { someone({ skin: "#c68a5e", hair: "ink", legs: "#c68a5e", wide: 1.6 }); box(0, 0, 0.72, 0.32, 0.46, 0.2, "ink"); },
-  pram: () => { someone({ skin: "#e8b595", hair: "wood" }); box(0.85, 0, 0.38, 0.72, 0.42, 0.3, "teal", 0.82, 0.46); box(1.05, 0, 0.68, 0.36, 0.46, 0.26, "ink", 0.16, 0.44); bar([0.46, 0, 0.66], [0.26, 0, 1], 0.07, "ink"); for (const [x, y] of [[0.6, 0.2], [1.1, 0.2], [0.6, -0.2], [1.1, -0.2]]) box(x, y, 0.02, 0.24, 0.07, 0.24, "ink"); },
-  // long coat and hat; long skirt and neat hair; headscarf and long dress; wrap and printed dress
-  coat: () => { someone({ skin: "#e8b595", hair: "wood", top: "#1d2433", legs: "#1d2433", tail: "#1d2433" }); box(0.15, 0, 1.12, 0.05, 0.16, 0.26, "white"); ball(0.1, 0, 1.47, 0.11, "wood", 0.13, 6, 3); pipe(0, 0, 1.73, 0.31, 0.04, "#1d2433", 0.31, 10); pipe(0, 0, 1.76, 0.2, 0.19, "#1d2433", 0.18, 9); },
-  longskirt: () => someone({ skin: "#e8b595", hair: "#5b3a29", skirt: "ink", long: 1 }), scarf: () => { someone({ skin: "#c68a5e", hair: "teal", skirt: "tint", long: 1, low: 1 }); pipe(0, 0, 1.36, 0.23, 0.2, "teal", 0.17, 8); }, print: () => { someone({ skin: "#6b4430", hair: "gold", skirt: "red", long: 1, low: 1 }); ball(-0.03, 0, 1.84, 0.17, "gold", 0.17, 7, 4); for (const z of [0.35, 0.62]) box(0, 0, z, 0.47 - z * 0.14, 0.57 - z * 0.08, 0.08, "gold"); },
+  // the gate of Chinatown in Antwerp (Pagodepoort), after photographs: marble feet, red columns, painted beams, a white name board and three roofs with lifted corners. It faces +x.
+  gate: () => {
+    const O = "#dd7f2a", D = "#b9611f", N = "#2b5fa8", G = "gold", K = "#1f5a4c", L = "#7fc4c0";
+    /** A tiled roof along y: eaves that sweep up to the corners, a ridge, rows of tiles, and green brackets under it. */
+    const roof = (y, w, z, deep, high, ends = [1, 1]) => {
+      for (let s = 0; s < 3; s++) box(0, y, z - 0.95 + s * 0.3, deep * (0.7 + s * 0.38), w * 2 * (0.78 + s * 0.07), 0.24, s % 2 ? L : K);
+      const n = 12, eave = (t) => 0.42 * Math.abs(t) ** 4 * (t < 0 ? ends[0] : ends[1]), R = w * 0.84;
+      for (const x of [-1, 1]) for (let j = 0; j < n; j++) { const a = (j / n) * 2 - 1, c = ((j + 1) / n) * 2 - 1, k = j % 2 ? O : D, p = (t) => [x * deep, y + t * w, z + eave(t)], m = (t) => [x * deep * 0.45, y + t * (w + R) / 2, z + high * 0.42 + eave(t) * 0.5], r = (t) => [0, y + t * R, z + high]; const q = (...v) => (x > 0 ? quad(...v, k) : quad(...v.reverse(), k)); q(p(a), p(c), m(c), m(a)); q(m(a), m(c), r(c), r(a)); q([x * deep * 0.94, y + a * w, z - 0.2 + eave(a)], [x * deep * 0.94, y + c * w, z - 0.2 + eave(c)], p(c), p(a)); }
+      for (const t of [-1, 1]) { const u = z + eave(t), a = [deep, y + t * w, u], c = [-deep, y + t * w, u], r = [0, y + t * R, z + high]; t > 0 ? tri(a, c, r, O) : tri(c, a, r, O); const g = [[deep * 0.94, y + t * w, u - 0.2], [-deep * 0.94, y + t * w, u - 0.2]]; t > 0 ? quad(g[0], g[1], c, a, D) : quad(g[1], g[0], a, c, D); }
+      box(0, y, z + high - 0.08, 0.26, R * 2, 0.26, O); for (const t of [-1, 1]) { bar([0, y + t * R * 0.97, z + high], [0, y + t * R * 1.04, z + high + 0.62], 0.3, D); bar([0, y + t * R * 1.04, z + high + 0.6], [0, y + t * R * 0.86, z + high + 0.72], 0.2, O); for (const x of [-1, 1]) for (const f of [0.35, 0.65, 0.95]) ball(x * deep * f * 0.95, y + t * (R + (w - R) * f), z + high * (1 - f) + 0.34 * f + 0.14, 0.11, D, 0.2, 5, 3); }
+    };
+    for (const y of [-3.85, 3.85]) {
+      box(0, y, 0, 2.3, 1.45, 0.35, "stone"); box(0, y, 0.35, 2.05, 1.25, 1.75, "white"); box(0, y, 2.1, 2.3, 1.42, 0.22, "cream"); box(0, y, 2.32, 2.0, 1.2, 0.5, "white", 1.7, 1.05);
+      pipe(0, y, 2.82, 0.36, 4.75, "#a92f28", 0.33, 12); pipe(0, y, 7.45, 0.44, 0.2, G, 0.44, 12); pipe(0, y, 7.6, 0.4, 1.75, N, 0.4, 12); for (const z of [7.95, 8.5, 9.05]) pipe(0, y, z, 0.43, 0.14, z === 8.5 ? "white" : G, 0.43, 12); box(0, y, 9.3, 1, 1, 0.16, L);
+      const s = -Math.sign(y); for (const [o, z, h] of [[0.5, 6.1, 1.45], [0.85, 6.75, 0.8], [1.25, 7.1, 0.45], [1.7, 7.3, 0.25]]) box(0, y + s * o, z, 0.34, 0.42, h, o === 0.85 ? G : o > 1 ? N : L);
+    }
+    for (const [z, h] of [[7.5, 0.55], [8.62, 0.66]]) { box(0, 0, z, 0.6, 7, h, N); box(0, 0, z - 0.03, 0.66, 7, 0.08, G); box(0, 0, z + h - 0.06, 0.66, 7, 0.08, "white"); box(0, 0, z + 0.14, 0.68, 2.9, h - 0.28, G); box(0, 0, z + 0.2, 0.7, 2.6, h - 0.4, z > 8 ? L : N); for (const y of [-2.6, -1.9, 1.9, 2.6]) for (const x of [-0.31, 0.31]) ball(x, y, z + h / 2, 0.2, G, 0.2, 6, 3); }
+    for (let j = 0; j < 9; j++) box(0, -3 + j * 0.75, 8.05, 0.36, j % 2 ? 0.16 : 0.5, 0.57, j % 2 ? "#a92f28" : G);
+    for (const y of [-1.72, 1.72]) { box(0, y, 9.28, 0.62, 0.34, 2.35, "#a92f28"); for (const z of [9.6, 10.3, 11]) box(0, y, z, 0.68, 0.22, 0.3, G); } box(0, 0, 9.28, 0.5, 3.2, 1.6, G); box(0, 0, 9.46, 0.56, 2.7, 1.24, "white"); box(0, 0, 10.88, 0.6, 3.2, 0.72, N); box(0, 0, 11.02, 0.66, 2.2, 0.42, G); box(0, 0, 11.1, 0.7, 1.9, 0.26, L);
+    // the four golden characters on the board, as a few strokes each, on both sides
+    for (const x of [-0.3, 0.3]) for (let j = 0; j < 4; j++) { const y = -0.96 + j * 0.64, s = (a, c, d, f) => bar([x, y + a, 10.08 + c], [x, y + d, 10.08 + f], 0.055, "#c8902a"); s(-0.2, 0.22, 0.2, 0.22); s(0, 0.34, 0, -0.34); s(-0.22, -0.02, 0.22, -0.02); s(-0.04, -0.05, -0.2, -0.32); s(0.04, -0.05, 0.2, -0.32); if (j % 2) s(-0.16, -0.18, 0.16, -0.18); }
+    roof(-3.3, 1.75, 10.35, 1.25, 0.8, [1, 0.15]); roof(3.3, 1.75, 10.35, 1.25, 0.8, [0.15, 1]); roof(0, 3, 12.3, 1.45, 0.95);
+  },
+  // one of its two marble lions, sitting, a paw on a ball
+  lion: () => {
+    box(0, 0, 0, 1.5, 1.15, 0.2, "stone"); box(0, 0, 0.2, 1.3, 0.95, 0.85, "white"); box(0, 0, 1.05, 1.45, 1.1, 0.14, "cream");
+    ball(-0.28, 0, 1.55, 0.42, "white", 0.4, 8, 5); bar([-0.22, 0, 1.6], [0.14, 0, 2.15], 0.56, "white"); for (const y of [-0.22, 0.22]) { bar([0.3, y, 2], [0.4, y, 1.25], 0.2, "white"); ball(0.47, y, 1.27, 0.14, "cream", 0.1, 6, 3); ball(-0.2, y * 1.6, 1.38, 0.24, "white", 0.22, 6, 4); } ball(0.5, 0.24, 1.36, 0.19, "stone", 0.19, 7, 4);
+    ball(0.24, 0, 2.38, 0.36, "white", 0.36, 8, 5); for (let j = 0; j < 9; j++) { const a = (j / 9) * Math.PI * 2; ball(0.12, Math.cos(a) * 0.37, 2.38 + Math.sin(a) * 0.37, 0.14, "stone", 0.14, 6, 3); } for (const [y, z] of [[-0.16, 2.1], [0.16, 2.1], [0, 2.02], [-0.16, 2.72], [0.16, 2.72]]) ball(-0.1, y, z, 0.17, "stone", 0.17, 6, 3);
+    box(0.58, 0, 2.17, 0.24, 0.4, 0.24, "white"); box(0.62, 0, 2.2, 0.2, 0.3, 0.07, "ink"); ball(0.68, 0, 2.43, 0.09, "stone", 0.07, 5, 3); for (const y of [-0.15, 0.15]) ball(0.55, y, 2.53, 0.06, "ink", 0.07, 5, 3); ball(-0.72, 0, 1.75, 0.15, "stone", 0.34, 6, 4);
+  },
+  // what rides the real lines (site/js/lives.js): nose at +x, centre of the piece in the middle; windows in ink, the body in the colour of the company
+  // a shelter with a bench and a stop sign; the open side looks at the road (the left of +x)
+  shelter: () => { box(0, -0.55, 2.35, 3.6, 1.5, 0.12, "tint"); for (const x of [-1.7, 1.7]) for (const y of [-1.2, 0.05]) box(x, y, 0, 0.1, 0.1, 2.35, "ink"); box(0, -1.22, 0.35, 3.3, 0.05, 1.8, "blue"); box(-0.3, -0.95, 0.42, 2, 0.4, 0.08, "wood"); for (const x of [-1, 0.4]) box(x, -0.95, 0, 0.08, 0.3, 0.42, "ink"); box(2.4, 0, 0, 0.1, 0.1, 2.9, "ink"); box(2.4, 0, 2.3, 0.1, 0.7, 0.7, "gold"); },
 };
-const out = [], list = []; let first = 0; const stats = [];
-for (const [name, f] of Object.entries(M)) {
-  T = []; f(); const top = Math.max(...T.flatMap((t) => [t[0][2], t[1][2], t[2][2]])), far = Math.max(...T.flatMap((t) => t.slice(0, 3).flatMap((p) => p.map(Math.abs)))), unit = far > 300 ? 50 : 200 > far ? 150 : 100; // steps per metre
-  let n = 0; for (const [a, b, c, k] of T) { const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m); if (l < 1e-7) continue; const col = rgb(k); for (const p of [a, b, c]) { const q = Buffer.alloc(16); p.forEach((w, i) => q.writeInt16LE(Math.round(w * unit), i * 2)); q.writeInt16LE(0, 6); q[8] = col[0]; q[9] = col[1]; q[10] = col[2]; q[11] = col[3] * 255; m.forEach((w, i) => q.writeInt8(Math.round((w / l) * 127), 12 + i)); out.push(q); n++; } }
+/** One model: 16 bytes per corner. The last byte says which limb a corner belongs to (people only, see site/js/traffic.js). */
+let out = [], list = [], first = 0, stats = [];
+function write(name) {
+  const top = Math.max(...T.flatMap((t) => [t[0][2], t[1][2], t[2][2]])), far = Math.max(...T.flatMap((t) => t.slice(0, 3).flatMap((p) => p.map(Math.abs)))), unit = far > 300 ? 50 : 200 > far ? 150 : 100; // steps per metre
+  let n = 0; for (const [a, b, c, k, limb = 0] of T) { const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m); if (l < 1e-7) continue; const col = rgb(k); for (const p of [a, b, c]) { const q = Buffer.alloc(16); p.forEach((w, i) => q.writeInt16LE(Math.round(w * unit), i * 2)); q.writeInt16LE(0, 6); q[8] = col[0]; q[9] = col[1]; q[10] = col[2]; q[11] = col[3] * 255; m.forEach((w, i) => q.writeInt8(Math.round((w / l) * 127), 12 + i)); q[15] = limb; out.push(q); n++; } }
   list.push([name, first, n, unit, +top.toFixed(1)]); first += n; stats.push(`${name} ${n / 3}`);
 }
-fs.writeFileSync("site/models.bin", Buffer.concat(out));
-fs.writeFileSync("site/js/models.js", `// Made by scripts/build-models.mjs: [name, first corner, corners, steps per metre, height in metres]\nexport const MODELS = ${JSON.stringify(list)};\n`);
-console.log("models", list.length, "kB", (first * 16) >> 10, stats.join(", "));
+for (const [name, f] of Object.entries(M)) { T = []; f(); write(name); }
+// trams and buses, made in Blender (scripts/models/vehicles.py)
+for (const [name, parts] of Object.entries(JSON.parse(fs.readFileSync("scripts/models/vehicles.json", "utf8")))) { T = parts.map(([k, ...p]) => [p.slice(0, 3), p.slice(3, 6), p.slice(6), k]); write(name); }
+// street furniture, roofs and market stalls: short recipes, the same workshop as the statues (site/js/beelden.js)
+for (const [name, recipe] of Object.entries(KIT)) { T = carve(recipe)[0].map(([a, b, c, k]) => [a, b, c, k === "#123456" ? "tint" : k]); write(name); }
+fs.writeFileSync("site/models.bin", Buffer.concat(out)); const models = list; console.log("models", list.length, "kB", (first * 16) >> 10);
+// the people, made in Blender (scripts/models/people.py): a file of their own, only fetched where they walk
+out = []; list = []; first = 0; stats = []; for (const [name, parts] of Object.entries(JSON.parse(fs.readFileSync("scripts/models/people.json", "utf8")))) { T = parts.map(([limb, k, ...p]) => [p.slice(0, 3), p.slice(3, 6), p.slice(6), k, limb]); write(name); }
+fs.rmSync("site/people.bin", { force: true }); fs.writeFileSync("site/people.gz", zlib.gzipSync(Buffer.concat(out), { level: 9 })); // the server does not pack this kind of file itself
+fs.writeFileSync("site/js/models.js", `// Made by scripts/build-models.mjs: [name, first corner, corners, steps per metre, height in metres]\nexport const MODELS = ${JSON.stringify(models)};\n/** The same for site/people.gz. */
+export const PEOPLE = ${JSON.stringify(list)};\n`);
+console.log("people", list.length, "kB", (first * 16) >> 10, stats.join(", "));

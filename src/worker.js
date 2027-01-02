@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import SEED from "./seed.json";
 import { FIELDS, cleanPlace, compare, isSamePlace, overpassQuery } from "./rules.js";
 
-const VERSION = "2.0.0", SEED_VERSION = 2, SESSION_DAYS = 14, MAX_OPS = 2000, STEP = 30, DAY = 864e5;
+const VERSION = "3.2.0", SEED_VERSION = 3, SESSION_DAYS = 14, MAX_OPS = 2000, STEP = 30, DAY = 864e5;
 
 class HttpError extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; } }
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers } });
@@ -34,6 +34,7 @@ async function readBody(request) {
   throw new HttpError(400, "The request is not valid JSON");
 }
 
+import { open } from "./public.js"; import { AGENT, H, W, ask, trips } from "./ritten.js"; import { inZone } from "../site/js/zone.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -46,13 +47,20 @@ export default {
   async scheduled(_event, env, ctx) { ctx.waitUntil(env.STORE.get(env.STORE.idFromName("main")).startCheck(Number(env.CHECK_PER_WEEK) || 300)); },
 };
 
+/** One answer for all visitors, kept at the edge for so many seconds: the store sleeps meanwhile. */
+async function shared(url, seconds, make) {
+  const key = url.origin + url.pathname, had = await caches.default.match(key); if (had) return had;
+  const fresh = json(await make(), 200, { "cache-control": `public, max-age=${seconds}` }); await caches.default.put(key, fresh.clone()); return fresh;
+}
 async function api(request, env, url) {
   const p = url.pathname, m = request.method, store = env.STORE.get(env.STORE.idFromName("main"));
+  if (p.startsWith("/api/admin/") && m === "POST") await caches.default.delete(url.origin + "/api/changes");
   const done = (r) => { if (r?.error) throw new HttpError(r.status || 400, r.error, r.extra); return json(r); };
   if (p === "/api/health") return json({ ok: true, version: VERSION });
-  if (p === "/api/places" && m === "GET") return json(await store.publicPlaces(), 200, { "cache-control": "public, max-age=60" });
+  if (p === "/api/changes" && m === "GET") return shared(url, 600, () => store.changes());
 
-  if (p === "/api/traffic" && m === "GET") return json(await store.traffic(), 200, { "cache-control": "public, max-age=300" });
+  const sq = m === "GET" && p.match(/^\/api\/ritten\/(\d{1,4})\/(\d{1,4})$/); if (sq) { const [x, y] = [+sq[1], +sq[2]]; if (![0, 0.25, 0.5, 0.75, 1].some((a) => [0, 0.25, 0.5, 0.75, 1].some((b) => inZone({ lng: (x + a) * W, lat: (y + b) * H })))) throw new HttpError(404, "Not found"); return shared(url, 55, () => store.rides(x, y)); }
+  if (p === "/api/traffic" && m === "GET") return shared(url, 600, () => store.traffic());
 
   if (m !== "GET" && request.headers.get("origin") && request.headers.get("origin") !== url.origin) throw new HttpError(403, "Requests from another site are refused");
   if (p === "/api/login" && m === "POST") {
@@ -99,6 +107,18 @@ export class Store extends DurableObject {
       else if ((this.get("seedVersion") || 1) < SEED_VERSION) ctx.storage.transactionSync(() => this.upgrade());
     });
   }
+  /** What differs from the fixed list site/places.json: changed, new and removed places. Worked out once after a change and kept as one row; before, every visitor cost 60,000 rows and the free daily allowance was gone after some 85 visits. */
+  changes() {
+    if (this.pack) return this.pack; if (this.get("packed") === SEED_VERSION) { const r = this.get("pack"); if (r) return (this.pack = r); }
+    const extra = new Map(this.sql.exec("SELECT * FROM extra").toArray().map((r) => [r.id, r])), places = [], gone = [], left = new Set(SEED.map((_, i) => i + 1));
+    for (const x of this.all()) { left.delete(x.id); const s = SEED[x.id - 1]; if (x.status === "removed") { if (s && s.status !== "removed") gone.push(x.id); continue; } const e = extra.get(x.id), now = open(x.id, x, JSON.parse(e?.tags || "{}"), e?.links); if (!s || s.status === "removed" || JSON.stringify(open(x.id, s, s.tags, s.links)) !== JSON.stringify(now)) places.push(now); }
+    gone.push(...left); this.pack = { lastCheck: this.get("lastCheck") || null, places, gone }; if (JSON.stringify(this.pack).length < 1.8e6) { this.set("pack", this.pack); this.set("packed", SEED_VERSION); } return this.pack;
+  }
+  stale() { this.pack = null; this.set("packed", 0); }
+  /** The trams and buses of the next minutes in one square. The store itself reads and writes nothing for this. */
+  async rides(x, y) {
+    try { const r = await fetch(this.env.RIDES_URL || ask(x, y), { headers: { "user-agent": AGENT }, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(`answered ${r.status}`); return trips(await r.json()); } catch (e) { console.error("timetable", e.message); return { at: Math.round(Date.now() / 1000), trips: null }; }
+  }
   /** How busy the roads are now, 0 to 1, from the open road sensors of Agentschap Wegen en Verkeer. Read at most every ten minutes, and only when somebody looks. */
   async traffic() {
     const had = this.get("traffic"); if (had && Date.now() - had.at < 600000) return had;
@@ -124,11 +144,6 @@ export class Store extends DurableObject {
   }
   write(id, x) { this.sql.exec("UPDATE places SET name=?,cats=?,lat=?,lng=?,address=?,hours=?,website=?,status=? WHERE id=?", x.name, JSON.stringify(x.cats), x.lat, x.lng, x.address, x.hours, x.website, x.status, id); }
 
-  publicPlaces() {
-    const extra = new Map(this.sql.exec("SELECT * FROM extra").toArray().map((r) => [r.id, r]));
-    return { lastCheck: this.get("lastCheck") || this.sql.exec("SELECT MAX(checked_at) t FROM places").one().t || null, // fields with their usual value are left out, to keep the download small; app.js fills them in again
-      places: this.all().filter((x) => x.status !== "removed").map((x) => { const e = extra.get(x.id), tags = JSON.parse(e?.tags || "{}"); return { id: x.id, name: x.name, cats: x.cats, lat: x.lat, lng: x.lng, ...(x.address && { address: x.address }), ...(x.hours && { hours: x.hours }), ...(x.website && { website: x.website }), ...(x.status !== "open" && { status: x.status }), result: x.result === "confirmed" ? undefined : x.result, checkedAt: x.checked_at, osm: x.osm || undefined, ...(Object.keys(tags).length && { tags }), ...(e?.links && { links: e.links }) }; }) };
-  }
   adminData() {
     return {
       places: this.all(),
@@ -152,7 +167,7 @@ export class Store extends DurableObject {
         if (r.errors.length) throw new Rollback({ error: r.errors[0].message, status: 422, extra: { errors: r.errors } });
         if (dry) throw new Rollback({ changes: r.changes, skipped: r.skipped, answered: r.answered.length });
         if (!r.changes.length && !r.answered.length) throw new Rollback({ error: "Nothing would change", status: 422, extra: { skipped: r.skipped } });
-        const id = this.sql.exec("INSERT INTO batches (label,created_at,changes,answered) VALUES (?,?,?,?) RETURNING id", String(label || "Changes").slice(0, 120), Date.now(), JSON.stringify(r.changes), JSON.stringify(r.answered)).one().id;
+        const id = this.sql.exec("INSERT INTO batches (label,created_at,changes,answered) VALUES (?,?,?,?) RETURNING id", String(label || "Changes").slice(0, 120), Date.now(), JSON.stringify(r.changes), JSON.stringify(r.answered)).one().id; this.stale();
         return { id, changes: r.changes, skipped: r.skipped, answered: r.answered.length };
       });
     } catch (e) { if (e instanceof Rollback) return e.result; throw e; }
@@ -205,7 +220,7 @@ export class Store extends DurableObject {
     this.ctx.storage.transactionSync(() => {
       for (const c of changes) { if (c.before) this.write(c.id, c.before); else this.sql.exec("DELETE FROM places WHERE id=?", c.id); }
       for (const s of JSON.parse(b.answered)) this.sql.exec("UPDATE suggestions SET state='open' WHERE id=?", s);
-      this.sql.exec("UPDATE batches SET undone_at=? WHERE id=?", Date.now(), id);
+      this.sql.exec("UPDATE batches SET undone_at=? WHERE id=?", Date.now(), id); this.stale();
     });
     return { ok: true, count: changes.length };
   }
@@ -232,11 +247,11 @@ export class Store extends DurableObject {
       }
       const next = places.length < STEP ? 0 : left - places.length;
       this.set("left", next); this.set("retry", 0); this.set("lastCheck", Date.now());
-      if (next) await this.ctx.storage.setAlarm(Date.now() + 15_000);
+      if (next) await this.ctx.storage.setAlarm(Date.now() + 15_000); else this.stale(); // once, at the end of the check
     } catch (e) {
       const n = (this.get("retry") || 0) + 1;
       this.set("retry", n); this.set("checkError", String(e.message || e).slice(0, 200));
-      if (n < 4) await this.ctx.storage.setAlarm(Date.now() + n * 60_000); else this.set("left", 0);
+      if (n < 4) await this.ctx.storage.setAlarm(Date.now() + n * 60_000); else { this.set("left", 0); this.stale(); }
     }
   }
   save(places, elements) {
