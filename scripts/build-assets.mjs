@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { feature } from "topojson-client";
 const nm = "node_modules/";
 for (const f of ["maplibre-gl.mjs", "maplibre-gl-worker.mjs", "maplibre-gl-shared.mjs", "maplibre-gl.css"]) fs.copyFileSync(`${nm}maplibre-gl/dist/${f}`, `site/vendor/${f}`);
-for (const f of ["maplibre-gl.mjs", "maplibre-gl-worker.mjs"]) fs.writeFileSync(`site/vendor/${f}`, fs.readFileSync(`site/vendor/${f}`, "utf8").replace(/\n\/\/# sourceMappingURL.*\s*$/, "\n"));
+await import("./patch-map.mjs"); // our copy differs in three places
 fs.copyFileSync(`${nm}maplibre-gl/LICENSE.txt`, "site/vendor/maplibre-LICENSE.txt");
 for (const w of [500, 600]) fs.copyFileSync(`${nm}@fontsource/barlow/files/barlow-latin-${w}-normal.woff2`, `site/fonts/barlow-${w}.woff2`);
 for (const w of [600, 700]) fs.copyFileSync(`${nm}@fontsource/barlow-condensed/files/barlow-condensed-latin-${w}-normal.woff2`, `site/fonts/barlow-condensed-${w}.woff2`);

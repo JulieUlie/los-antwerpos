@@ -13,6 +13,11 @@ Nearly 20,000 real places in Antwerp, Mechelen, Brussels and Ghent, on a map tha
 - **Light on the server:** the list of places is a fixed file; the store is read only after a change. Live times are asked at most once a minute for all visitors together, and not at all after five minutes without a touch.
 - **Neighbourhoods:** 202 official ones in Antwerp, Brussels and Ghent, each with its real border, and a floor of its own colour. Well-known quarters such as Chinatown have a stronger floor on top.
 - **3D:** houses at their measured height, gold where there is a place (the higher the roof, the lighter the gold), with chimneys, solar panels and a ground floor close by. Every one of the 730-odd statues in and around Antwerp has a model of its own, built in the browser from a one-line recipe (`scripts/open-data/recepten.js`, `site/js/beelden.js`).
+- **Fronts by building style:** eleven prints (row house, belle epoque, flats, offices, sheds...), from OpenStreetMap where the style is known, otherwise worked out from the neighbourhood and the size (`scripts/open-data/stijl.mjs`, `scripts/gevels/`).
+- **Stations, zoos and quays:** thirteen station models on their real outline, ZOO Antwerp and Planckendael with their pens and animals, and the Scheldt quay with its pontoons (`scripts/models/`, `scripts/open-data/{zoo,kade}.mjs`).
+- **Smooth:** the city loads behind the title screen, and a house is built once and stays while you zoom. `scripts/patch-map.mjs` patches the vendored MapLibre GL JS for that.
+- **Your location:** asked once, used only after a yes, never sent anywhere. Without it you start at Koningin Astridplein.
+- **Outlines:** yellow around Sjarel, white around what you picked.
 - **Streets with paint:** zebra crossings, stop lines, lamps, benches, bins and bicycle racks where OpenStreetMap has them. Cars stop for whoever crosses. Market stalls are there only while the market is open. Sjarel the pigeon lands on the highest point of the building you pick.
 - **Metro, tram and bus:** one button.
 - **Fact check:** every Monday, 300 places (the oldest checks first) are compared with OpenStreetMap. The check only makes suggestions. A place that is not found is "not verified", never "closed".

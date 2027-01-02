@@ -29,7 +29,7 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; }
 [data-pose=stand] .pose-stand, [data-pose=fly] .pose-fly { display: block; }
 .barge { transform: translateX(1230px); }
 /* upright phones see the middle of the drawing: Sjarel moves over with his chips */
-@media (max-aspect-ratio: 3/4) { .perch { transform: translateX(-500px); } }
+@media (max-aspect-ratio: 3/4) { .perch { transform: translate(-119px, 252px) scale(.72); } }
 /* movement: transform and opacity only, so the graphics card does the work and weak phones keep up */
 .f-tram { transform: translateX(130%); } .flap { transform-origin: 66px 62px; } .far { translate: 7px -2px; } .upper { transform-origin: 88px 58px; } .eye { transform-origin: 97.5px 22.5px; } .trunk { transform-origin: 64px 92px; } .tail { transform-origin: 42px 77px; } .wing { transform-origin: 78px 62px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -47,7 +47,7 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; }
   .bird .trunk { animation: breathe 3.4s ease-in-out infinite; } .bird .tail { animation: wag 3.4s ease-in-out infinite; } .bird .eye { animation: blink 5.2s linear infinite; }
   .bird .near { animation: flap .34s cubic-bezier(.45, 0, .4, 1) infinite; } .bird .far { animation: flap .34s cubic-bezier(.45, 0, .4, 1) .03s infinite; } .bird .lift { animation: lift .34s cubic-bezier(.45, 0, .4, 1) infinite; } .bird.glide .flap, .bird.glide .lift { animation-duration: .9s; }
   .bird.look .upper { animation: look 2.2s ease-in-out; } .bird.peck .trunk { animation: bow 1.5s ease-in-out; } .bird.peck .upper { animation: peck 1.5s ease-in-out; } .bird.preen .upper { animation: preen 2.3s ease-in-out; } .bird.preen .wing { animation: fluff 2.3s ease-in-out; } .bird.stretch .wing { animation: stretch 1.6s cubic-bezier(.4, 0, .3, 1); } .bird.step { animation: step .42s ease-in-out; } .bird.land { animation: land .6s ease-out; } .bird.land .wing { animation: stretch .6s ease-out; }
-  .bird::before { animation: aura 3.6s ease-in-out infinite; } #scene-pigeon .upper { animation: look 3.4s ease-in-out 3s infinite; }
+  .bird .h2 { animation: aura 3.6s ease-in-out infinite; } #scene-pigeon .upper { animation: look 3.4s ease-in-out 3s infinite; }
 }
 @keyframes rise { from { transform: translateY(70%); } } @keyframes drop { to { transform: translateY(105%); } } @keyframes up { to { transform: translateY(-120%); } }
 @keyframes beat { 0%, 60%, 100% { transform: none; } 25% { transform: scale(1.06); } }
@@ -183,8 +183,8 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; }
 #cities button:not(:first-child) { border-width: 1.5px; font-size: 15px; } #cities button:not(:first-child) small { font-size: 13px; }
 @media (min-width: 1280px) { #cities button:first-child { font-size: clamp(17px, 1.35vw, 25px); } #cities button:first-child small { font-size: clamp(13px, 1vw, 17px); } #cities button:not(:first-child) { font-size: clamp(12px, .88vw, 15px); } #cities button:not(:first-child) small { font-size: clamp(11.5px, .8vw, 13px); } }
 /* Sjarel's movements, and his slight glow (Julie, 1 Jan 2027) */
-.bird { isolation: isolate; } .bird::before { content: ""; position: absolute; z-index: -1; inset: -26%; border-radius: 50%; background: radial-gradient(closest-side, #fff1b8b3 0, #ffdf7a73 42%, #ffdf7a00 100%); opacity: .65; } [data-theme=light] .bird::before { background: radial-gradient(closest-side, #fff8dcd9 0, #ffd65c80 44%, #ffd65c00 100%); }
-@keyframes aura { 50% { opacity: .5; scale: 1.06; } }
+.halo * { fill: #ffd84d; stroke: #ffd84d; stroke-linejoin: round; stroke-linecap: round; } .h1 * { stroke-width: 11; } .h2 { opacity: .42; } .h2 * { stroke-width: 20; } [data-theme=light] .h2 { opacity: .6; } /* his outline is his glow */
+@keyframes aura { 50% { opacity: .22; } }
 @keyframes breathe { 50% { transform: scale(1.012, 1.022); } }
 @keyframes wag { 50% { transform: rotate(-2.5deg); } }
 @keyframes flap { 0%, 100% { transform: rotate(-6deg) scaleY(1); } 48% { transform: rotate(10deg) scaleY(-.62) skewX(-8deg); } }
@@ -218,8 +218,8 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; }
 /* the buttons lie in one row, and the ticket hangs under them, as wide as the row (Julie) */
 @media (min-width: 761px) {
   #tilt, #transit, #turn-left, #turn-right { top: 12px; width: 46px; height: 46px; } #turn-right { right: 10px; } #turn-left { right: 60px; } #transit { right: 110px; } #tilt { right: 160px; }
-  .maplibregl-ctrl-top-right { top: 12px; right: 210px; } .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 0; } .maplibregl-ctrl-group { display: flex; } .maplibregl-ctrl-group button { width: 40px !important; height: 40px !important; border: 0 !important; } .maplibregl-ctrl-group button + button { border-left: 2px solid #14243b66 !important; }
-  #ticket { top: 66px; right: 10px; width: 286px; padding: 14px 14px 18px; max-height: calc(100% - 104px); } #t-cats { min-width: 0; } .acts > * { padding: 5px; font-size: 16px; }
+  .maplibregl-ctrl-top-right { top: 12px; right: 260px; } .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 0; } .maplibregl-ctrl-group { display: flex; } .maplibregl-ctrl-group button { width: 40px !important; height: 40px !important; border: 0 !important; } .maplibregl-ctrl-group button + button { border-left: 2px solid #14243b66 !important; }
+  #ticket { top: 66px; right: 10px; width: 336px; padding: 14px 14px 18px; max-height: calc(100% - 104px); } #t-cats { min-width: 0; } .acts > * { padding: 5px; font-size: 16px; }
 }
 @media (min-width: 761px) and (max-width: 1279px) { #turn-right { right: 136px; } #turn-left { right: 186px; } #transit { right: 236px; } #tilt { right: 286px; } #ticket { bottom: auto; left: auto; width: min(286px, calc(36vw - 12px)); } }
 @media (max-width: 760px) { #ticket { bottom: calc(42px + env(safe-area-inset-bottom)); } #panel footer { padding-bottom: calc(5px + env(safe-area-inset-bottom)) !important; } }
@@ -234,3 +234,21 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; }
 
 /* the number of the line above a tram or bus */
 #lijnnummers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; } #lijnnummers b { position: absolute; left: 0; top: 0; padding: 0 5px; border: 2px solid #101d31; font: 700 13px/18px BarlowC, sans-serif; white-space: nowrap; will-change: transform; }
+
+/* ---- loading: a bar that fills while the city is built behind the title ---- */
+.bar { height: 14px; border: 3px solid #101d31; background: #f6ead2; overflow: hidden; } .bar i { display: block; height: 100%; background: #d9482b; transform: scaleX(0); transform-origin: 0 50%; transition: transform .35s linear; }
+.busy { width: min(330px, 70vw); margin: 38px 0 0 10px; } .busy p { display: inline-block; margin: 8px 0 0; padding: 2px 10px 4px; background: #101d31; color: #f6ead2; font: 700 18px/1.3 BarlowC, sans-serif; }
+#boot.ready .bar i { background: #4b8a63; } #boot.hurry #enter { opacity: .75; cursor: progress; }
+#veil { position: fixed; inset: 0; z-index: 19; display: grid; align-content: center; justify-items: center; gap: 22px; background: #14243b; color: #f2b134; pointer-events: none; transition: opacity .3s linear; } #veil b { font-size: clamp(30px, 6vw, 64px); font-weight: 400; } #veil .bar { width: min(330px, 70vw); } #veil.gone { opacity: 0; }
+
+/* ---- your own location ---- */
+#here { position: absolute; z-index: 3; top: 284px; right: 10px; width: 46px; height: 46px; padding: 6px; border: 3px solid var(--ink); background: #f6ead2b3; color: #14243b; cursor: pointer; } #here:hover { background: #f6ead2; } #here[aria-pressed=true] { background: var(--mustard); } #here svg { display: block; width: 100%; height: 100%; }
+#ask { position: absolute; z-index: 6; left: 50%; bottom: 44px; translate: -50%; width: min(430px, calc(100vw - 20px)); padding: 16px 20px 18px; background: #f6ead2; color: #14243b; border: 4px solid #14243b; } #ask h2 { margin: 0 0 4px; font: 400 21px/1.2 Bowlby, sans-serif; } #ask p { margin: 0 0 14px; } #ask div { display: flex; flex-wrap: wrap; gap: 10px; }
+#ask button { min-height: 44px; padding: 8px 16px; border: 3px solid #14243b; background: #fffaf0; font: 700 18px/1 BarlowC, sans-serif; } #ask #ask-yes { background: #f2b134; } #ask button:hover { background: #fff; } #ask #ask-yes:hover { background: #ffc44d; }
+#said { width: max-content; position: absolute; z-index: 6; left: 50%; bottom: 40px; translate: -50%; margin: 0; padding: 8px 16px; max-width: calc(100vw - 20px); background: #14243b; color: #f6ead2; font-weight: 600; } #said:empty { display: none; }
+#me { width: 24px; height: 24px; border-radius: 50%; background: #1a68d8; border: 4px solid #fff; outline: 3px solid #14243b; }
+@media (min-width: 761px) { #here { top: 12px; right: 210px; } } @media (min-width: 761px) and (max-width: 1279px) { #here { right: 336px; } }
+@media (min-width: 1280px) { #ask, #said { left: 60%; } }
+@media (max-width: 760px) { body.panel-open #here, body.panel-open #ask { visibility: hidden; } }
+.f-tram { overflow: visible; } /* on a narrow screen the back of the tram lies outside its own frame */
+#says text, #says path { transform-box: view-box; } @media (prefers-reduced-motion: no-preference) { #says.pop { animation: pop .25s cubic-bezier(.2, 1.3, .4, 1); } } @keyframes pop { from { opacity: 0; } }

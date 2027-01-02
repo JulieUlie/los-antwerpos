@@ -3,7 +3,9 @@ export const LANGS = ["nl", "en", "fr"];
 const LOCALE = { nl: "nl-BE", en: "en-GB", fr: "fr-BE" };
 const S = {
   title: ["Los Antwerpos: een open wereld vol echte plekken", "Los Antwerpos: an open-world map of real places", "Los Antwerpos : une carte de lieux réels en monde ouvert"],
-  enter: ["Betreed de stad", "Enter the city", "Entrer en ville"], boot: ["Titelscherm", "Title screen", "Écran titre"],
+  askT: ["Waar ben je?", "Where are you?", "Où êtes-vous ?"], askP: ["Mag de kaart je locatie gebruiken? Ze blijft op je toestel. Zonder werkt alles ook: dan begin je op het Astridplein.", "May the map use your location? It stays on your device. Everything works without it too: you then start at Astridplein.", "La carte peut-elle utiliser votre position ? Elle reste sur votre appareil. Tout fonctionne aussi sans : vous commencez alors à l'Astridplein."], askYes: ["Gebruik mijn locatie", "Use my location", "Utiliser ma position"], askNo: ["Nee, bedankt", "No, thanks", "Non, merci"],
+  here: ["Toon waar ik ben", "Show where I am", "Montrer où je suis"], hereOut: ["Je bent buiten de kaart. Je begint op het Astridplein.", "You are outside the map. You start at Astridplein.", "Vous êtes hors de la carte. Vous commencez à l'Astridplein."], hereNo: ["Geen locatie gekregen. De kaart werkt gewoon verder.", "No location received. The map simply carries on.", "Position non reçue. La carte continue de fonctionner."],
+  enter: ["Betreed de stad", "Enter the city", "Entrer en ville"], busy: ["De stad wordt gebouwd", "Building the city", "La ville se construit"], built: ["De stad staat klaar", "The city is ready", "La ville est prête"], boot: ["Titelscherm", "Title screen", "Écran titre"],
   menu: ["Legende", "Legend", "Légende"], panel: ["Legende en zoeken", "Legend and search", "Légende et recherche"],
   find: ["Zoek op de kaart", "Search the map", "Chercher sur la carte"], hint: ["Zoek een plek", "Find a place", "Chercher"],
   travel: ["Snel reizen", "Fast travel", "Voyage rapide"], all: ["Toon alles", "Show everything", "Tout afficher"],

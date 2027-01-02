@@ -1,7 +1,7 @@
 // The small 3D models on the map, in the flat inks of the site: drawn here from simple shapes, except the statues, the fountain and the old
 // sailing ship, which are free models from Poly Pizza (scripts/models/, makers on site/bronnen.html). Writes site/models.bin and site/js/models.js.
 // Metres, z up. Per corner 16 bytes: place (3 x int16, 1/100 m, or coarser for big ones), part that takes the colour of its copy, colour, normal.
-import fs from "node:fs"; import zlib from "node:zlib"; import { carve } from "../site/js/beelden.js"; import { KIT } from "./open-data/kit.js";
+import fs from "node:fs"; import zlib from "node:zlib"; import { carve } from "../site/js/beelden.js"; import { KIT } from "./open-data/kit.js"; import { ZOO } from "./models/zoo.js"; import { KADE } from "./models/kade.js"; import { STATIONS } from "./models/stations.js";
 const INK = { white: "#fffaf0", cream: "#f6ead2", gold: "#f2b134", red: "#d9482b", brick: "#a8433a", teal: "#2c8a80", blue: "#3b8fa0", ink: "#1b2b45", green: "#5f9e62", leaf: "#6bab75", dark: "#2f6a55", stone: "#c3ccd4", grey: "#8b98a8", wood: "#9c6238", patina: "#6fb3a0", pink: "#f0a08f", blush: "#ef9a86", tint: "tint" };
 /** Colours that the map fills in per passer-by: the last byte of a colour. 255 = tint. */
 const SLOT = { skin: 1, hair: 2, two: 3, three: 4 };
@@ -124,6 +124,10 @@ for (const [name, f] of Object.entries(M)) { T = []; f(); write(name); }
 for (const [name, parts] of Object.entries(JSON.parse(fs.readFileSync("scripts/models/vehicles.json", "utf8")))) { T = parts.map(([k, ...p]) => [p.slice(0, 3), p.slice(3, 6), p.slice(6), k]); write(name); }
 // street furniture, roofs and market stalls: short recipes, the same workshop as the statues (site/js/beelden.js)
 for (const [name, recipe] of Object.entries(KIT)) { T = carve(recipe)[0].map(([a, b, c, k]) => [a, b, c, k === "#123456" ? "tint" : k]); write(name); }
+// the zoo, the quays and the stations, each in a file of its own
+for (const [name, f] of Object.entries(ZOO({ tri, quad, box, pipe, ball, bar, gable, loft }))) { T = []; f(); write(name); }
+for (const [name, f] of Object.entries(KADE)) { T = []; f({ tri, quad, loft, rect, ring, box, pipe, gable, ball, bar, hull }); write(name); }
+for (const [name, f] of Object.entries(STATIONS)) { T = f(); write(name); }
 fs.writeFileSync("site/models.bin", Buffer.concat(out)); const models = list; console.log("models", list.length, "kB", (first * 16) >> 10);
 // the people, made in Blender (scripts/models/people.py): a file of their own, only fetched where they walk
 out = []; list = []; first = 0; stats = []; for (const [name, parts] of Object.entries(JSON.parse(fs.readFileSync("scripts/models/people.json", "utf8")))) { T = parts.map(([limb, k, ...p]) => [p.slice(0, 3), p.slice(3, 6), p.slice(6), k, limb]); write(name); }

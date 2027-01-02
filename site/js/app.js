@@ -8,7 +8,7 @@ import { brussels, dayName, readable, state, time } from "./hours.js";
 import { cuisine } from "./cuisine.js";
 import { traffic } from "./traffic.js";
 import { things } from "./things.js";
-import { Pigeon } from "./pigeon.js";
+import { Pigeon } from "./pigeon.js"; import { gloed } from "./gloed.js";
 import { RAILS } from "./rails.js";
 import { BOUNDS, chunks, farthest, inZone } from "./zone.js";
 
@@ -28,14 +28,23 @@ translate();
 // ---------- title screen ----------
 const boot = $("#boot");
 const seen = () => { try { return sessionStorage.getItem("la-seen"); } catch { return null; } };
+// Everything loads behind the title screen: the lists, the map and the houses of the centre from close by. Whoever presses Enter before that is done goes in the moment it is.
+const work = { lists: 0, map: 0, far: 0, near: 0 }, veil = $("#veil"); let warming = true, hurry = false, slept = 0;
+const done = (k, v = 1) => { work[k] = Math.max(work[k], v); const all = (work.lists + work.map * 2 + work.far * 2 + work.near * 3) / 8; for (const i of document.querySelectorAll(".bar i")) i.style.transform = `scaleX(${all})`; };
+function open() { if (!warming) return; warming = false; for (const k in work) done(k); boot.classList.add("ready"); $("#busy").dataset.t = "built"; $("#busy").textContent = t("built"); veil.classList.add("gone"); setTimeout(() => (veil.hidden = true), 320); slept = performance.now() + 2500; for (const ms of [250, 1500]) setTimeout(() => map.isStyleLoaded() && seenNow(), ms); if (hurry) enter(); }
 function enter() {
   if (boot.classList.contains("leaving")) return;
+  if (warming) { if (!hurry) { hurry = true; boot.classList.add("hurry"); setTimeout(open, 4500); } return; }
   try { sessionStorage.setItem("la-seen", "1"); } catch {}
   boot.classList.add("leaving"); $("#app").inert = false; setTimeout(build, 350);
-  setTimeout(() => { boot.hidden = true; back(); }, calm.matches ? 0 : 900);
+  setTimeout(() => { boot.hidden = true; back(); whereabouts(); }, calm.matches ? 0 : 900);
 }
-if (seen() || location.hash.startsWith("#place-")) { boot.hidden = true; } else { $("#app").inert = true; $("#enter").focus(); }
+if (seen() || location.hash.startsWith("#place-")) { boot.hidden = true; veil.hidden = false; setTimeout(open, 7000); } else { setTimeout(open, 20000); $("#app").inert = true; $("#enter").focus(); }
 $("#enter").onclick = enter;
+/** Sjarel on the roof of the frituur talks as people do in Antwerp; that stays Antwerps in every language. */
+const SAYS = ["Amai, mijne frak!", "'t Stad, en de rest is parking!", "Nen bak friet, asteblieft!", "Allez, komaan, binnen!", "Zever, gezever!", "Mè stoofvleessaus, hé!", "Oe is 't, maat?", "Salukes, tot seffens!"];
+function speak(i = 0) { if (boot.hidden) return; const g = $("#says"), tx = g.querySelector("text"); tx.textContent = SAYS[i % SAYS.length]; const w = Math.max(70, tx.getComputedTextLength() / 2 + 22); g.querySelector("path").setAttribute("d", `M${-w - 56} -66H${w - 56}V0H14L-4 26L-12 0H${-w - 56}z`); g.classList.remove("pop"); void g.getBoundingClientRect(); g.classList.add("pop"); setTimeout(speak, 3600, i + 1); }
+document.fonts.ready.then(() => speak());
 
 // ---------- data and state ----------
 let places = [], byId = new Map(), on = new Set(), current = null;
@@ -51,9 +60,10 @@ let turned = 0, aim = 0; // turned by hand, in steps of 45 degrees
 function lean({ zoom }) { const k = solid * Math.max(0, Math.min(1, (zoom - LEAN[0]) / (LEAN[1] - LEAN[0]))); return { pitch: 52 * k, bearing: -18 * k + turned }; }
 
 // the houses stand in tiles of their own; a square without houses is simply empty
-let squares = null; maplibre.addProtocol("houses", async ({ url }, stop) => { squares ||= fetch("/houses/index.json").then((r) => r.json()).then((d) => new Set(d.tiles)); const k = url.slice(9); if (!(await squares).has(k)) return { data: new ArrayBuffer(0) }; const r = await fetch(`/houses/${k}.pbf`, { signal: stop.signal }); if (!r.ok) throw new Error(`houses ${r.status}`); return { data: await r.arrayBuffer() }; });
+let squares = null, stamp = ""; for (const kind of ["houses", "marks"]) maplibre.addProtocol(kind, async ({ url }, stop) => { squares ||= fetch("/houses/index.json").then((r) => r.json()).then((d) => { stamp = d.v || ""; return new Set(d.tiles); }); const k = url.split("://")[1]; if (!(await squares).has(k)) return { data: new ArrayBuffer(0) }; const r = await fetch(`/houses/${k}.pbf?v=${stamp}`, { signal: stop.signal }); if (!r.ok) throw new Error(`houses ${r.status}`); return { data: await r.arrayBuffer() }; });
 let weak = (navigator.hardwareConcurrency || 8) <= 4 && phone.matches, level = weak ? 2 : 0; const side = () => innerWidth * 0.2 + 10; // the panel takes a fifth of the screen
-const map = new maplibre.Map({ pixelRatio: Math.min(devicePixelRatio || 1, weak ? 1.25 : 2), container: "map", style: style(false, theme, lang, air), center: [CITIES[0][1], CITIES[0][2]], zoom: 13.2, minZoom: farthest(innerWidth, innerHeight), maxBounds: BOUNDS, maxPitch: 60, pitchWithRotate: false, touchPitch: false, dragRotate: false, transformCameraUpdate: lean, attributionControl: false, fadeDuration: 0 });
+const START = [4.4212, 51.2185]; // Koningin Astridplein, unless you say where you are
+const map = new maplibre.Map({ pixelRatio: Math.min(devicePixelRatio || 1, weak ? 1.25 : 2), container: "map", style: style(false, theme, lang, air), center: START, zoom: 16.2, minZoom: farthest(innerWidth, innerHeight), maxBounds: BOUNDS, maxPitch: 60, pitchWithRotate: false, touchPitch: false, dragRotate: false, transformCameraUpdate: lean, attributionControl: false, fadeDuration: 0, maxTileCacheSize: phone.matches ? 40 : 160, maxTileCacheZoomLevels: 8, cancelPendingTileRequestsWhileZooming: false, zoomLevelsToOverscale: undefined }); // what was once built stays in memory
 map.touchZoomRotate.disableRotation();
 if (!phone.matches) map.setPadding({ left: side() });
 map.addControl(new maplibre.AttributionControl({ compact: false }));
@@ -103,7 +113,7 @@ function signAt(p) {
   const kx = 111320 * Math.cos((p.lat * Math.PI) / 180); let far = 0; for (let i = r[0]; i < r[1]; i++) { const f = houses.pieces[i][2]; for (let j = 0; j < f.length; j += 2) far = Math.max(far, (f[j] - p.lng) * kx * FRONT[0] + (f[j + 1] - p.lat) * 111320 * FRONT[1]); }
   far = Math.min(far, 90) + 3; return [[p.lng + (FRONT[0] * far) / kx, p.lat + (FRONT[1] * far) / 111320], 1];
 }
-const geo = () => ({ type: "FeatureCollection", features: shown().map((p) => [p, ...signAt(p)]).map(([p, at, free]) => ({ type: "Feature", geometry: { type: "Point", coordinates: at }, properties: { id: p.id, free, g: CAT[p.cats[0]].group, icon: offer(p), rank: p.links || 0, dim: p.status === "open" ? 1 : 0.45 } })) });
+const geo = () => ({ type: "FeatureCollection", features: shown().map((p) => [p, ...signAt(p)]).map(([p, at, free]) => ({ type: "Feature", id: p.id, geometry: { type: "Point", coordinates: at }, properties: { id: p.id, free, g: CAT[p.cats[0]].group, icon: offer(p), rank: p.links || 0, dim: p.status === "open" ? 1 : 0.45 } })) });
 // ---------- trains: a dotted line between the cities, and one train on each that goes up and down ----------
 function addRails(m, small) {
   m.addSource("rails", { type: "geojson", data: { type: "MultiLineString", coordinates: RAILS.map((r) => r.line) } });
@@ -129,12 +139,21 @@ function run(t, s) {
   place(t);
 }
 const shapes = things(map, { from: RISE[0], light: () => weak, phone: () => phone.matches || level > 0, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night) });
-const streets = traffic(map, { solid: () => shapes.solids(), from: 15.1, calm: () => calm.matches, weak: () => weak, phone: () => phone.matches || level > 0, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night), spots: (b) => places.filter((p) => b.contains([p.lng, p.lat])) });
+const glow = gloed(map, { from: 14.4 });
+/** White around the picked thing: its building, else its statue, else a ring on the ground. */
+const mark = (p) => { const r = p && houses.at[spot(p)]?.[3], l = r?.length ? houses.pieces.slice(r[0], r[1]) : null; glow.set(l); shapes.choose(l ? null : p); if (map.getSource("chosen")) map.getSource("chosen").setData({ type: "FeatureCollection", features: p && !l ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [p.lng, p.lat] } }] : [] }); };
+const streets = traffic(map, { quiet: () => warming, solid: () => shapes.solids(), from: 15.1, calm: () => calm.matches, weak: () => weak, phone: () => phone.matches || level > 0, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night), spots: (b) => places.filter((p) => b.contains([p.lng, p.lat])) });
 // a device that cannot keep up gets fewer trees and no cars, by itself
-// at least 30 pictures a second on every device (Julie): whoever falls below gives up detail, step by step: 1 a smaller crowd and sharpness, 2 no small things and parked cars, 3 no ground floors and eaves
-let last = 0, slept = performance.now() + 2500, sum = 0, n = 0; const ease = () => { level++; weak = level > 1; map.setPixelRatio(Math.min(devicePixelRatio || 1, [2, 1.5, 1.25, 1][level])); if (level > 2) for (const l of ["plint", "eave", "gold-eave", "zebra-floor", "street-dash"]) if (map.getLayer(l)) map.setLayerZoomRange(l, 23, 24); shapes.refill(); streets.wake(); slept = performance.now() + 2500; sum = n = 0; };
-map.on("render", () => { const now = performance.now(), d = now - last; last = now; if (level > 2 || document.hidden || now < slept || d > 700 || map.getZoom() < RISE[0]) { sum = n = 0; return; } sum += d; if (++n < 30 && sum < 1500) return; if (sum / n > 30) ease(); sum = n = 0; });
-window.losAntwerpos = () => ({ things: shapes.count(), statues: shapes.statues(), traffic: streets.count(), who: streets.who(), lands: streets.lands(), some: streets.some(), lives: streets.lives(), clips: streets.clips(), zebras: streets.zebras(), boats: streets.boats(), gold: Object.keys(houses.at).length, bird: pigeon.high, birdSize: +pigeon.scale || 0,  sky: air, center: map.getCenter().toArray().map((v) => +v.toFixed(6)), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), level, walls: map.getLayer("wall") ? map.getLayoutProperty("wall", "visibility") !== "none" : false }); // read by the tests
+// at least 30 pictures a second on every device (Julie): whoever falls below gives up detail, step by step: 1 a smaller crowd and sharpness, 2 no small things and parked cars, 3 and 4 a coarser picture
+let last = 0, sum = 0, n = 0, stood = ""; const ease = () => { level++; weak = level > 1; map.setPixelRatio(Math.min(devicePixelRatio || 1, [2, 1.5, 1.25, 1, 0.75][level])); shapes.refill(); streets.wake(); slept = performance.now() + 2500; sum = n = 0; };
+map.on("render", () => { const now = performance.now(), d = now - last, at = map.getCenter().lng + map.getZoom() * 7 + map.getBearing() * 1e3, still = at === stood; last = now; stood = at; if (still) return; /* only what moves can stutter */ if (level > 3 || warming || document.hidden || now < slept || d > 700 || map.getZoom() < RISE[0]) { sum = n = 0; return; } sum += d; if (++n < 30 && sum < 1500) return; if (sum / n > 30) ease(); sum = n = 0; });
+window.losAntwerpos = () => ({ things: shapes.count(), statues: shapes.statues(), traffic: streets.count(), who: streets.who(), lands: streets.lands(), some: streets.some(), lives: streets.lives(), clips: streets.clips(), picked: glow.count(), zebras: streets.zebras(), astray: streets.astray(), boats: streets.boats(), gold: Object.keys(houses.at).length, bird: pigeon.high, birdSize: +pigeon.scale || 0,  sky: air, center: map.getCenter().toArray().map((v) => +v.toFixed(6)), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), level, walls: map.getLayer("wall") ? map.getLayoutProperty("wall", "visibility") !== "none" : false }); // read by the tests
+/** The map starts close by, behind the title: the houses, the models and the programs of the graphics card are ready before anyone sees them. */
+async function warm() {
+  done("map"); const until = async (k) => { for (let i = 0; i < 90 && warming; i++) { await wait(80); done(k, Math.min(0.9, i / 40)); if (i > 2 && map.areTilesLoaded()) break; } done(k); };
+  await until("far"); if (warming) { await until("near"); await wait(200); }
+  await Promise.all([lists, golden]); for (let i = 0; i < 40 && warming && !(map.isSourceLoaded("places") && map.isSourceLoaded("tagged")); i++) await wait(80); await wait(150); open();
+}
 let ready = false;
 map.on("load", async () => {
   const all = Object.keys(ICON); for (let i = 0; i < all.length; i += 10) { await Promise.all(all.slice(i, i + 10).map(async (k) => map.addImage(k, await drawBlip(k), { pixelRatio: 2 }))); await new Promise((r) => setTimeout(r)); } // a few at a time, so a phone stays responsive
@@ -144,7 +163,7 @@ map.on("load", async () => {
   map.addLayer({ id: "heap-n", type: "symbol", source: "places", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-allow-overlap": true }, paint: { "text-color": "#fff" } });
   map.addLayer({ id: "dots", type: "circle", source: "places", filter: ["!", ["has", "point_count"]], maxzoom: 15, paint: { "circle-color": ["match", ["get", "g"], ...Object.entries(INKS).flat(), "#f2b134"], "circle-stroke-color": "#101d31", "circle-stroke-width": 1, "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 2, 14.5, 4] } });
   map.addLayer({ id: "blips", type: "symbol", source: "places", filter: ["!", ["has", "point_count"]], layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": ["step", ["zoom"], false, 14.5, true], "icon-anchor": ["case", ["==", ["get", "free"], 1], "top", "center"], "icon-padding": 0, "symbol-sort-key": ["-", 0, ["get", "rank"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 9, ["case", [">", ["get", "rank"], 25], 0.85, 0.62], 15, ["case", [">", ["get", "rank"], 25], 1.3, 0.92], 18, ["case", [">", ["get", "rank"], 25], 1.6, 1.25]] }, paint: { "icon-opacity": ["get", "dim"] } });
-  map.addLayer(shapes, "street-name"); map.addLayer(streets, "street-name"); ready = true; gold(); areaName(); seenNow(); if (boot.hidden) build();
+  map.addLayer(shapes, "street-name"); map.addLayer(streets, "street-name"); map.addLayer(glow, "street-name"); map.addSource("chosen", { type: "geojson", data: { type: "FeatureCollection", features: [] } }); map.addLayer({ id: "chosen", type: "circle", source: "chosen", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 12, 17, 30], "circle-color": "#ffffff", "circle-opacity": 0.28, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3, "circle-pitch-alignment": "map" } }, "blips"); ready = true; if (current) mark(current); warm(); gold(); areaName(); seenNow(); if (boot.hidden) build();
   for (const l of ["blips", "dots", "heap"]) { map.on("mouseenter", l, () => (map.getCanvas().style.cursor = "pointer")); map.on("mouseleave", l, () => (map.getCanvas().style.cursor = "")); }
   map.on("click", (e) => { const box = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], f = map.queryRenderedFeatures(e.point, { layers: ["blips"] })[0] || map.queryRenderedFeatures(box, { layers: ["dots"] })[0]; if (f) select(f.properties.id, { move: false }); });
   map.on("click", "heap", async (e) => { const f = e.features[0]; const z = await map.getSource("places").getClusterExpansionZoom(f.properties.cluster_id); hop(f.geometry.coordinates, Math.min(z + 0.3, 16)); });
@@ -153,13 +172,15 @@ map.on("load", async () => {
 let houses = { pieces: [], at: {} }; const spot = (p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
 const gold = () => {
   const use = new Set(); for (const p of shown()) if (p.status === "open") { const r = houses.at[spot(p)]?.[3]; if (r?.length) for (let i = r[0]; i < r[1]; i++) use.add(i); }
-  map.getSource("tagged").setData({ type: "FeatureCollection", features: [...use].map((i) => { const [h, low, flat] = houses.pieces[i], ring = []; for (let j = 0; j < flat.length; j += 2) ring.push([flat[j], flat[j + 1]]); return { type: "Feature", properties: { h: h + 0.2, low }, geometry: { type: "Polygon", coordinates: [ring] } }; }) });
+  map.getSource("tagged").setData({ type: "FeatureCollection", features: [...use].map((i) => { const [h, low, flat, v = 0] = houses.pieces[i], ring = []; for (let j = 0; j < flat.length; j += 2) ring.push([flat[j], flat[j + 1]]); return { type: "Feature", properties: { h: h + 0.2, low, v }, geometry: { type: "Polygon", coordinates: [ring] } }; }) });
 };
 /** The highest point of the building of this place: [lng, lat, metres]. */
 const perch = (p) => houses.at[spot(p)] || [p.lng, p.lat, 0];
 // the official neighbourhoods: floors, names and who walks there
 fetch("/wijken.json").then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { read(d); const lay = () => { map.getSource("wijken").setData(ground()); changed = true; streets.wake(); }; if (map.getSource("wijken")) lay(); else map.once("load", lay); }).catch(() => {});
-fetch("/tagged.json").then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { houses = d; redraw(); if (current) sit(current); }).catch(() => {}); // without it the map still works, only all in blue
+const golden = fetch("/tagged.json").then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { houses = d; redraw(); if (current) { sit(current); mark(current); } }).catch(() => {}); // without it the map still works, only all in blue
+/** After a turn only the icons in front of big buildings move; all the rest stays as it is, so nothing stutters. */
+const faceAbout = () => { if (ready) map.getSource("places").updateData({ update: shown().filter((p) => houses.at[spot(p)]?.[3]?.length && p.cats.some((c) => SHOW.has(c))).map((p) => ({ id: p.id, newGeometry: { type: "Point", coordinates: signAt(p)[0] } })) }); };
 const redraw = () => { if (ready) { map.getSource("places").setData(geo()); gold(); } };
 
 // ---------- the wheel: a goal to glide to, instead of a jump per notch (Julie: scrolling must feel smooth) ----------
@@ -186,7 +207,7 @@ const travelling = () => document.body.classList.contains("travelling");
 function turn(way) {
   if (travelling()) return;
   stopWheel(); cancelAnimationFrame(spin); aim += 45 * way; const from = turned, start = performance.now(), to = aim;
-  const step = (now) => { const k = calm.matches ? 1 : Math.min(1, Math.max(0, (now - start) / 520)); turned = from + (to - from) * (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2); map.jumpTo({ bearing: turned }); if (k < 1) spin = requestAnimationFrame(step); else { aim = turned = ((to + 180) % 360 + 360) % 360 - 180; map.jumpTo({ bearing: turned }); redraw(); } };
+  const step = (now) => { const k = calm.matches ? 1 : Math.min(1, Math.max(0, (now - start) / 520)); turned = from + (to - from) * (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2); map.jumpTo({ bearing: turned }); if (k < 1) spin = requestAnimationFrame(step); else { aim = turned = ((to + 180) % 360 + 360) % 360 - 180; map.jumpTo({ bearing: turned }); requestAnimationFrame(faceAbout); } };
   spin = requestAnimationFrame(step);
 }
 for (const [id, way] of [["left", -1], ["right", 1]]) $(`#turn-${id}`).onclick = () => turn(way);
@@ -231,7 +252,8 @@ function areaName() {
 }
 // only when something changed: the traffic makes the map draw all the time, and "idle" follows every drawing
 let changed = true, seenAt = 0; map.on("moveend", () => (changed = true)); map.on("sourcedata", (e) => { if (e.sourceId === "osm" || e.sourceId === "places") changed = true; });
-map.on("idle", () => { const now = performance.now(); if (!changed && now - seenAt < 4000) return; changed = false; seenAt = now; areaName(); seenNow(); });
+let moved = 0; map.on("move", () => (moved = performance.now())); // the legend is counted when the map lies still, never while it moves
+map.on("idle", () => { const now = performance.now(); if (now - moved < 250) { clearTimeout(seenNow.t); seenNow.t = setTimeout(() => map.triggerRepaint(), 260); return; } if (!changed && now - seenAt < 4000) return; changed = false; seenAt = now; areaName(); seenNow(); });
 
 // ---------- legend and search ----------
 /** The legend holds only what is drawn on the map right now, so it grows and shrinks with the zoom (Julie). While a filter is on it keeps still. Each cell: the drawing and how many are in view. */
@@ -268,10 +290,16 @@ function buildLegend() {
     return el("section", {}, el("h2", { className: "sr", textContent: t(`g_${g}`) }), list);
   }));
 }
-function refresh() {
+let drawn = "", folded = { key: "", of: new Map() };
+/** Everything you can find a place by, folded once per language and filter: typing stays light. */
+function textOf(p) {
+  const key = lang + [...on].sort().join(); if (folded.key !== key) folded = { key, of: new Map() }; let s = folded.of.get(p);
+  if (s === undefined) folded.of.set(p, (s = fold(`${p.name} ${p.tags?.name_en || ""} ${p.tags?.name_fr || ""} ${p.address} ${LABEL[offer(p)]} ${words(offer(p))} ${p.cats.map((c) => `${CAT[c].label} ${words(c)}`).join(" ")} ${facts(p).map((x) => `${x} ${words(x)}`).join(" ")}`))); return s;
+}
+function refresh(draw) {
   for (const b of document.querySelectorAll(".cat")) b.setAttribute("aria-pressed", on.has(b.dataset.cat));
   const q = fold($("#search").value.trim()), list = shown();
-  const hits = q ? list.filter((p) => fold(`${p.name} ${p.tags?.name_en || ""} ${p.tags?.name_fr || ""} ${p.address} ${LABEL[offer(p)]} ${words(offer(p))} ${p.cats.map((c) => `${CAT[c].label} ${words(c)}`).join(" ")} ${facts(p).map((x) => `${x} ${words(x)}`).join(" ")}`).includes(q)) : on.size ? list : null;
+  const hits = q ? list.filter((p) => textOf(p).includes(q)) : on.size ? list : null;
   $("#all").hidden = !on.size; $("#panel").classList.toggle("filtered", !!on.size);
   $("#count").textContent = hits ? `${on.size && !q ? [...on].slice(0, 3).map((c) => t(c)).join(", ") + (on.size > 3 ? "…" : "") + ": " : ""}${t("count", hits.length)}` : "";
   // how many per city, on the button of the city itself
@@ -281,7 +309,7 @@ function refresh() {
     const c = map.getCenter(), rank = (p) => { const n = fold(p.name); return !q || n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3; }, near = (p) => (p.lng - c.lng) ** 2 * 0.4 + (p.lat - c.lat) ** 2;
     $("#results").replaceChildren(...[...hits].sort((a, b) => rank(a) - rank(b) || near(a) - near(b)).slice(0, 60).map((p) => { const b = el("button", { type: "button", className: "hit" }, svgIcon(offer(p)), el("span", {}, el("b", { textContent: nameOf(p) }), el("small", { textContent: `${label(offer(p))}, ${p.address || cityOf(p)}` }))); b.onclick = () => select(p.id, { move: true }); return el("li", {}, b); }), ...(hits.length > 60 ? [el("li", { className: "more", textContent: t("sixty") })] : hits.length ? [] : [el("li", { className: "more", textContent: t("none") })]));
   }
-  redraw(); seenNow();
+  const key = [...on].sort().join(); if (key !== drawn || draw === true) { drawn = key; redraw(); } seenNow(); // words in the search box change the list, not the map
 }
 const cityOf = (p) => { let best = ["", 1]; for (const [n, x, y] of CITIES) { const d = Math.hypot((p.lng - x) * 0.62, p.lat - y); if (d < best[1]) best = [n, d]; } return best[1] < 0.13 ? t(best[0]) : best[1] < 0.6 ? t("around", t(best[0])) : ""; };
 $("#search").oninput = refresh;
@@ -301,7 +329,7 @@ function select(id, { move }) {
   history.replaceState(null, "", `#place-${p.id}`);
   ticket(p);
   const box = $("#ticket"); box.hidden = false; box.classList.remove("in"); void box.offsetWidth; box.classList.add("in");
-  sit(p);
+  sit(p); mark(p);
   if (move || phone.matches) { const inView = map.getBounds().contains([p.lng, p.lat]); if (inView || calm.matches) hop([p.lng, p.lat], Math.max(map.getZoom(), 16)); else travel(cityOf(p) || p.name, [p.lng, p.lat], 16); }
   else { const q = map.project([p.lng, p.lat]), r = box.getBoundingClientRect(); if (q.x > r.left - 50 && q.y < r.bottom + 40) map.panBy([q.x - r.left + 90, 0], { duration: calm.matches ? 0 : 350 }); } // never under its own ticket
   if (move) $("#t-close").focus({ preventScroll: true });
@@ -329,7 +357,7 @@ function ticket(p) {
   s.className = ok ? "ok" : "no"; s.replaceChildren(el("b", { textContent: t(ok ? "checked" : "unchecked") }), el("span", { textContent: p.checkedAt ? date(p.checkedAt) : t("never") }));
   $("#t-maps").href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.address || `${p.lat},${p.lng}`}`)}`;
 }
-function close() { if (!current) return; current = null; $("#ticket").hidden = true; history.replaceState(null, "", location.pathname); }
+function close() { if (!current) return; current = null; mark(null); $("#ticket").hidden = true; history.replaceState(null, "", location.pathname); }
 const back = () => (phone.matches ? $("#menu") : map.getCanvas()).focus({ preventScroll: true });
 $("#t-close").onclick = () => { close(); back(); };
 $("#t-share").onclick = async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(location.href); b.textContent = t("copied"); } catch { b.textContent = t("copyBar"); } setTimeout(() => (b.textContent = t("copy")), 1800); };
@@ -357,7 +385,7 @@ ride.onclick = async () => {
 let lastCheck = null;
 /** Everything that is not plain text in the page itself. */
 function words3() {
-  $("#checked").textContent = lastCheck ? `✓ ${date(lastCheck)}` : ""; $("#checked").title = lastCheck ? t("last", date(lastCheck)) : t("first"); map.getCanvas().setAttribute("aria-label", t("canvas")); ride.title = ride.ariaLabel = t(ride.getAttribute("aria-pressed") === "true" ? "transitOff" : "transitOn"); tiltState(tilt.getAttribute("aria-pressed") === "true");
+  $("#checked").textContent = lastCheck ? `✓ ${date(lastCheck)}` : ""; $("#checked").title = lastCheck ? t("last", date(lastCheck)) : t("first"); map.getCanvas().setAttribute("aria-label", t("canvas")); $("#here").title = t("here"); $("#here").setAttribute("aria-label", t("here")); ride.title = ride.ariaLabel = t(ride.getAttribute("aria-pressed") === "true" ? "transitOff" : "transitOn"); tiltState(tilt.getAttribute("aria-pressed") === "true");
   for (const k of ["left", "right"]) { const b = $(`#turn-${k}`); b.title = b.ariaLabel = t(`turn_${k}`); }
   for (const [c, k] of [["in", "zoomIn"], ["out", "zoomOut"]]) { const b = $(`.maplibregl-ctrl-zoom-${c}`); if (b) b.title = b.ariaLabel = t(k); }
   for (const b of document.querySelectorAll(".theme")) b.title = b.ariaLabel = t(theme === "dark" ? "toLight" : "toDark");
@@ -385,10 +413,24 @@ async function load() {
     // the list is a fixed file (free to serve) and shows at once; what the admin changed since comes after it, and the map works without
     const later = fetch("/api/changes").then((x) => (x.ok ? x.json() : null)).catch(() => null), r = await fetch("/places.json"); if (!r.ok) throw 0;
     const d = await r.json(), take = () => { places = d.places.map((p) => ({ address: "", hours: "", website: "", status: "open", result: "confirmed", osm: "", tags: {}, links: 0, ...p })).filter(inZone); byId = new Map(places.map((p) => [p.id, p])); };
-    take(); later.then((c) => { if (!c) return; const skip = new Set([...c.gone, ...c.places.map((p) => p.id)]); lastCheck = c.lastCheck || lastCheck; if (skip.size) { d.places = d.places.filter((p) => !skip.has(p.id)).concat(c.places); take(); buildLegend(); refresh(); } words3(); });
-    lastCheck = d.lastCheck; buildLegend(); refresh(); words3();
+    take(); later.then((c) => { if (!c) return; const skip = new Set([...c.gone, ...c.places.map((p) => p.id)]); lastCheck = c.lastCheck || lastCheck; if (skip.size) { d.places = d.places.filter((p) => !skip.has(p.id)).concat(c.places); take(); buildLegend(); refresh(true); } words3(); });
+    lastCheck = d.lastCheck; buildLegend(); refresh(true); words3();
     const id = Number(location.hash.match(/^#place-(\d+)$/)?.[1]); if (id) { const p = byId.get(id); if (p) { map.jumpTo({ center: [p.lng, p.lat], zoom: 16 }); select(id, { move: false }); } }
   } catch { $("#count").textContent = ""; $("#problem").hidden = false; }
 }
 $("#retry").onclick = () => { $("#problem").hidden = true; load(); };
-load();
+// ---------- where you are: only after a yes, only on this device, and everything works without ----------
+const told = (v) => { try { return v ? localStorage.setItem("la-here", v) : localStorage.getItem("la-here"); } catch { return null; } };
+const tell = (k) => { const p = $("#said"); p.textContent = t(k); clearTimeout(tell.t); tell.t = setTimeout(() => (p.textContent = ""), 6000); };
+let me = null;
+function locate(quiet) {
+  $("#ask").hidden = true; if (!navigator.geolocation) { if (!quiet) tell("hereNo"); return; }
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    const p = { lng: coords.longitude, lat: coords.latitude }; told("yes"); if (!inZone(p)) { $("#here").setAttribute("aria-pressed", false); if (!quiet) tell("hereOut"); return; }
+    if (!me) { const dot = el("div", { id: "me" }); dot.setAttribute("aria-hidden", "true"); me = new maplibre.Marker({ element: dot }); } me.setLngLat([p.lng, p.lat]).addTo(map); $("#here").setAttribute("aria-pressed", true); hop([p.lng, p.lat], Math.max(16.2, map.getZoom()));
+  }, () => { if (!quiet) tell("hereNo"); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+/** Once, after the title screen: may the map know? Who said yes before is found again without a question. */
+function whereabouts() { if (told() === "yes") locate(true); else if (!told() && navigator.geolocation) $("#ask").hidden = false; }
+$("#here").onclick = () => locate(false); $("#ask-yes").onclick = () => { locate(false); back(); }; $("#ask-no").onclick = () => { told("no"); $("#ask").hidden = true; back(); };
+const lists = load().then(() => done("lists"));

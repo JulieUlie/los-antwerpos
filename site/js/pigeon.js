@@ -16,7 +16,8 @@ const face = p("M107 23C113 22.500 119 26 121.500 30.500C117 32 111 32 106 31z",
 const upper = `<g class="upper">${head}${face}</g>`;
 const wing = `<g class="wing">${p("M37 66C50 52 74 51 84 62C88 75 75 87 57 87.500C42 88 26 88 13 85.500C20 77 28 72 37 66z", PALE)}${flat("M57 54.700C62 63 59 77 50 87.300L57 87.200C66 78 68.500 64 64.500 53.700zM71 54.500C75 62 73 74 65 86L71 84.300C79 76 81 65 78 57z", DARK)}${ink("M19 84L38 79M27 78L41 74", 1.5)}</g>`;
 const feathers = (fill, bar) => p("M50 64C38 48 30 26 35 2C38-1 42 1 43 5C45 1 50 2 51 7C54 4 58 6 59 11C62 9 66 12 67 17C74 30 82 46 82 60C74 69 58 70 50 64z", fill) + flat("M37 26C48 33 62 35 73 31.500L77 40C64 44 49 42 39.500 35z", bar) + ink("M43 8L48 50M51 10L56 51M59 14L64 52", 1.5);
-const svg = (k, inner) => `<svg class="pose pose-${k}" viewBox="0 0 124 120" aria-hidden="true">${inner.replace(/(\.\d*?[1-9])0+(?=["\s,LCzMhv])/g, "$1")}</svg>`;
+const small = (x) => x.replace(/ (fill|stroke|stroke-width)="[^"]*"/g, ""); // the same bird twice behind himself, thicker and in yellow
+const svg = (k, inner) => `<svg class="pose pose-${k}" viewBox="0 0 124 120" aria-hidden="true"><g class="halo h2">${small(inner)}</g><g class="halo h1">${small(inner)}</g>${inner.replace(/(\.\d*?[1-9])0+(?=["\s,LCzMhv])/g, "$1")}</svg>`;
 export const PIGEON = svg("stand", `${tail}${legs}<g class="trunk">${body}${upper}${wing}</g>`) + svg("fly", `<g class="lift"><g class="flap far">${feathers(BLUE, DARK)}</g>${tail}${ink("M58 90L46 97M70 91L58 99", 5.600, INK)}${ink("M58 90L46 97M70 91L58 99", 2.600, "#e0705a")}${body}${upper}<g class="flap near">${feathers(PALE, DARK)}</g></g>`);
 const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: true };
 
@@ -34,7 +35,7 @@ export class Pigeon {
     if (!this.at) return;
     this.size(1); const m = this.map, p = (m.getPitch() * Math.PI) / 180, grown = Math.max(0, Math.min(1, (m.getZoom() - 14.7) / 0.9));
     if (p < 0.1 || !grown) { this.marker.setOffset([0, -Math.round(14 + this.hop)]); return; }
-    const here = this.marker.getLngLat(), s = m.project(here), c = m.project(m.getCenter()), D = m.getContainer().clientHeight * 1.5, sin = Math.sin(p), cos = Math.cos(p);
+    const here = this.marker.getLngLat(), s = m.project(here), c = m.project(m.getCenter()), D = (m.getCanvas().height / m.getPixelRatio()) * 1.5, sin = Math.sin(p), cos = Math.cos(p);
     const h = (this.high * (this.free ? larger(m.getZoom(), this.high) : 1) * grown * 512 * 2 ** m.getZoom()) / (40075016.7 * Math.cos((here.lat * Math.PI) / 180)), up = c.y - s.y, x = s.x - c.x;
     const g = (up * D) / (D * cos - up * sin), w = D + g * sin, w2 = Math.max(D * 0.1, w - h * cos), up2 = (D * (g * cos + h * sin)) / w2, x2 = (x * w) / w2;
     this.size(D / w2); this.marker.setOffset([x2 - x, up - up2 - this.hop + 3]);

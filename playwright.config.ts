@@ -4,9 +4,10 @@ export const PORT = Number(process.env.TEST_PORT ?? 8160);
 const BASE = `http://127.0.0.1:${PORT}`, STATE = `.wrangler/test-state-${PORT}`;
 export const PASSWORD = 'local-test-password';
 export default defineConfig({
-  testDir: './tests', outputDir: `test-results/${PORT}`, workers: 4, fullyParallel: true, timeout: 60_000, expect: { timeout: 10_000 }, retries: process.env.CI ? 1 : 0, reporter: [['list'], ['html', { open: 'never', outputFolder: `playwright-report/${PORT}` }]],
+  testDir: './tests', outputDir: `test-results/${PORT}`, workers: process.env.CI ? 1 : 4, fullyParallel: true, timeout: process.env.CI ? 120_000 : 60_000, expect: { timeout: process.env.CI ? 30_000 : 10_000 }, retries: process.env.CI ? 1 : 0, reporter: [['list'], ['html', { open: 'never', outputFolder: `playwright-report/${PORT}` }]],
   globalSetup: './tests/overpass.ts',
-  use: { baseURL: BASE, trace: 'retain-on-failure' },
+  // the map draws on the graphics card here; a machine without one (CI) draws in software and gets fewer browsers at a time
+  use: { baseURL: BASE, trace: 'retain-on-failure', launchOptions: process.env.CI ? {} : { args: ['--use-angle=d3d11', '--enable-gpu'] } },
   projects: [
     { name: 'rules', testMatch: /rules\.spec/ },
     { name: 'hours', testMatch: /hours\.spec/, use: { ...devices['Desktop Chrome'] } },

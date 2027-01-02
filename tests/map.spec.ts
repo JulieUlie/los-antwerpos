@@ -51,20 +51,20 @@ test('the legend fits without scrolling, one line per item @phone', async ({ pag
     await page.setViewportSize({ width, height });
     if (width > 1000) expect(await page.locator('#panel').evaluate((n) => n.getBoundingClientRect().right / innerWidth), 'a fifth of the screen').toBeLessThanOrEqual(0.2001);
     expect(await page.locator('#panel').evaluate((n) => n.scrollHeight - n.clientHeight), `${width}x${height}`).toBeLessThanOrEqual(0);
-    await page.waitForTimeout(400); const cells = await page.locator('.cat').evaluateAll((l) => { const box = document.querySelector('#panel')!.getBoundingClientRect(); return l.filter((n) => n.getClientRects().length).map((n) => { const r = n.getBoundingClientRect(); return { inside: r.left >= box.left && r.right <= box.right + 1 && r.bottom <= box.bottom + 1, n: n.querySelector('.n')!.textContent, name: n.getAttribute('aria-label') || n.getAttribute('title') }; }); });
+    await page.waitForTimeout(400); await expect(page.locator('.cat:visible').first()).toBeVisible(); const cells = await page.locator('.cat').evaluateAll((l) => { const box = document.querySelector('#panel')!.getBoundingClientRect(); return l.filter((n) => n.getClientRects().length).map((n) => { const r = n.getBoundingClientRect(); return { inside: r.left >= box.left && r.right <= box.right + 1 && r.bottom <= box.bottom + 1, n: n.querySelector('.n')!.textContent, name: n.getAttribute('aria-label') || n.getAttribute('title') }; }); });
     expect(cells.length).toBeGreaterThan(0); for (const c of cells) { expect(c.inside, c.name!).toBe(true); expect(c.n).toMatch(/\d/); expect(c.name!.length).toBeGreaterThan(2); }
   }
 });
 test('four trains run between the cities, and stand still with reduced motion', async ({ page }) => {
   await enter(page); await expect(page.locator('#map .train')).toHaveCount(4);
-  const at = () => page.locator('#map .train').first().evaluate((n) => (n as HTMLElement).style.transform);
+  const at = () => page.locator('#map .train').evaluateAll((l) => l.map((n) => (n as HTMLElement).style.transform).join()) /* one may be waiting at its station */;
   const a = await at(); await page.waitForTimeout(700); expect(await at()).not.toBe(a);
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForTimeout(300); const b = await at(); await page.waitForTimeout(500); expect(await at()).toBe(b);
 });
 test('3D comes by itself when you zoom in, and can be switched off @phone', async ({ page }) => {
   await enter(page); const b = page.getByRole('button', { name: '3D' }); await expect(b).toHaveAttribute('aria-pressed', 'true');
   const lean = () => page.evaluate(() => (window as any).losAntwerpos());
-  expect((await lean()).pitch).toBe(0);
+  expect((await lean()).pitch).toBeGreaterThan(50); // it starts in the street, at Astridplein
   await legend(page); await page.getByLabel('Search the map').fill('plantin-moretus'); await page.locator('#results button').first().click();
   await expect.poll(async () => (await lean()).pitch, { timeout: 8000 }).toBeGreaterThan(50); expect((await lean()).walls).toBe(true);
   await b.click(); await expect.poll(async () => (await lean()).pitch).toBe(0); await expect.poll(async () => (await lean()).walls).toBe(false);
@@ -166,7 +166,7 @@ test('an icon in the legend tells its name when you point at it or reach it with
   await c.hover(); await expect(page.locator('#panel')).toContainText(name); await page.mouse.move(800, 450); await expect(page.locator('#panel')).not.toContainText(name); await c.focus(); await expect(page.locator('#panel')).toContainText(name);
 });
 test('W A S D walk over the map, but not while you type', async ({ page }) => {
-  await page.goto('/#place-335'); await page.waitForFunction(() => (window as any).losAntwerpos?.().zoom >= 15.9); const at = () => page.evaluate(() => (window as any).losAntwerpos().center as number[]);
+  await page.goto('/#place-335'); await expect(page.locator('#veil')).toBeHidden(); await page.waitForFunction(() => (window as any).losAntwerpos?.().zoom >= 15.9); const at = () => page.evaluate(() => (window as any).losAntwerpos().center as number[]);
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur()); await page.waitForTimeout(1000);
   for (const [key, axis, sign] of [['w', 1, 1], ['s', 1, -1], ['d', 0, 1], ['a', 0, -1]] as const) { const a = await at(); await page.keyboard.down(key); await page.waitForTimeout(500); await page.keyboard.up(key); await page.waitForTimeout(600); const b = await at(); expect(Math.sign(b[axis] - a[axis]), key).toBe(sign); await page.waitForTimeout(200); expect(await at(), 'stands still again').toEqual(b); }
   const a = await at(); await page.locator('#search').focus(); await page.keyboard.type('wasd'); await page.waitForTimeout(500); expect(await at()).toEqual(a); await expect(page.locator('#search')).toHaveValue('wasd');
@@ -188,4 +188,20 @@ test('walking works straight after the title screen and after closing a ticket, 
 test('choosing a category leaves the middle of the screen free @phone', async ({ page }) => {
   await enter(page); await legend(page); await page.locator('.cat:visible').first().click(); await expect(page.locator('#results')).toBeVisible(); await page.waitForTimeout(400);
   expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)!.closest('#panel'))).toBe(false);
+});
+test('the city loads behind the title: the bar fills, Enter pressed early still gets you in, and no live times are asked before that', async ({ page }) => {
+  const asked: string[] = []; page.on('request', (r) => { if (/api\/(ritten|traffic)/.test(r.url())) asked.push(r.url()); });
+  await page.goto('/'); await expect(page.locator('#busy')).toHaveText('The city is ready', { timeout: 20000 }); expect(asked).toEqual([]);
+  await page.reload(); await page.getByRole('button', { name: 'Enter the city' }).click(); await expect(page.locator('#boot')).toBeHidden({ timeout: 12000 });
+});
+test('the picked building gets a white outline that goes away with the ticket', async ({ page }) => {
+  await page.goto('/#place-289'); const n = () => page.evaluate(() => (window as any).losAntwerpos?.().picked); await expect.poll(n, { timeout: 12000 }).toBeGreaterThan(50); await page.keyboard.press('Escape'); await expect.poll(n).toBe(0);
+});
+test('the map asks for your location, goes there on yes, and starts at Astridplein without it', async ({ browser }) => {
+  const at = (page: any) => page.evaluate(() => (window as any).losAntwerpos().center), near = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * 69.6, (a[1] - b[1]) * 111.2);
+  for (const yes of [true, false]) {
+    const c = await browser.newContext({ locale: 'en', permissions: yes ? ['geolocation'] : [], geolocation: { longitude: 4.3997, latitude: 51.2212 } }), page = await c.newPage(); await page.goto('/'); await expect(page.locator('#says text')).not.toBeEmpty();
+    await page.locator('#enter').click(); await expect(page.locator('#boot')).toBeHidden({ timeout: 15000 }); await expect(page.locator('#ask')).toBeVisible(); expect(near(await at(page), [4.4212, 51.2185])).toBeLessThan(0.15);
+    await page.locator(yes ? '#ask-yes' : '#ask-no').click(); await expect(page.locator('#ask')).toBeHidden(); await expect.poll(async () => near(await at(page), yes ? [4.3997, 51.2212] : [4.4212, 51.2185]), { timeout: 10000 }).toBeLessThan(0.15); await c.close();
+  }
 });
