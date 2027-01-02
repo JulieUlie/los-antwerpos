@@ -77,7 +77,7 @@ export function lives({ scale, colours, paint, pack, waves }) {
   function timetable(trips) {
     plan_ = true; routes = trips.map((t) => t.route); call(); const now = Date.now() / 1000, of = new Map(rides.map((o) => [o.trip, o]));
     for (const { id, late, times, route } of trips) {
-      const had = of.get(id); if (had) { Object.assign(had, { times, late, route }); continue; }
+      const had = of.get(id); if (had) { reseat(had, route); Object.assign(had, { times, late }); continue; }
       const l = route.stops, n = l.findIndex((s) => times.get(s.id)[1] > now); if (n < 0) continue; const s = l[n], [arr] = times.get(s.id), prev = l[n - 1]; let pos = s.pos; if (arr > now && prev) { const from = times.get(prev.id)[1]; pos = prev.pos + (s.pos - prev.pos) * Math.max(0, Math.min(1, (now - from) / Math.max(1, arr - from))); } else if (arr > now + 20) continue; // it has yet to begin
       if (Math.hypot(...along(route, pos).slice(0, 2)) > R) continue; const o = { trip: id, late, times, mode: route.mode, route, pos, n, v: arr > now + 3 ? 4 : 0, hold: 0, busy: 0, riders: [], s: 0, id: ++ids }; for (let i = 0; i < 12 && o.pos > 8 && rides.some((q) => !q.gone && (q.mode === 1 ? [0, 9.6, 19.2] : [0]).some((d) => touch(box(o), box(q, d)) || (o.mode === 1 && (touch(box(o, 9.6), box(q, d)) || touch(box(o, 19.2), box(q, d)))))); i++) o.pos -= 8; rides.push(o); aboard(o);
     }
@@ -101,11 +101,17 @@ export function lives({ scale, colours, paint, pack, waves }) {
     if (m.now > 0.02 && advance(m, m.now * s, road, true)) { m.goal = null; m.now = 0; if (m.riders?.length) { m.out = true; m.hold = 1; m.time = 9; } else if (m.job) { const q = m.job; if (q.do === "hail" && far(q.at, m.at) < 60) { q.do = "board"; q.into = m; m.busy = 1; m.hold = 1; m.time = 20; } else m.job = null; } } follow(m, s, m.now);
   }
   // ---------- the world around them ----------
+  /** The same tram on a freshly read line: at the spot where it was, not at the same number of metres, because the line may have become longer or shorter. */
+  function reseat(q, n, move = (p) => p) {
+    if (q.route === n) return; const p = move(along(q.route, q.pos).slice(0, 2)), next = q.route.stops[q.n]?.id, guess = (q.pos * n.long) / q.route.long; let best = Infinity, pos = guess;
+    for (let i = 1; i < n.line.length; i++) { const a = n.line[i - 1], b = n.line[i], x = b[0] - a[0], y = b[1] - a[1], f = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))), at = n.at[i - 1] + (n.at[i] - n.at[i - 1]) * f, d = Math.hypot(a[0] + x * f - p[0], a[1] + y * f - p[1]) + Math.min(400, Math.abs(at - guess)) * 0.01; if (d < best) { best = d; pos = at; } }
+    q.pos = pos; q.route = n; const k = n.stops.findIndex((s) => s.id === next); if (k >= 0) q.n = k;
+  }
   /** A new piece of the city. shift moves old metres to the new middle; everybody who is still near goes on where they were. */
   function lay(o) {
     const { shift } = o; ({ foot, road, routes, R, seen, shops, place, mix, world, want } = o); solid = o.solid || []; wall = o.wall || wall; near.clear(); for (const b of solid) { const e = b.hl + 3; for (let x = Math.floor((b.at[0] - e) / 8); x <= Math.floor((b.at[0] + e) / 8); x++) for (let y = Math.floor((b.at[1] - e) / 8); y <= Math.floor((b.at[1] + e) / 8); y++) { const k = cell(x, y); (near.get(k) || near.set(k, []).get(k)).push(b); } } for (const m of [...people, ...wheels]) { if (m.at) m.at = shift(m.at); if (m.aim) m.aim = shift(m.aim); }
     call();
-    for (const q of rides) { const n = routes.find((r) => r.id === q.route.id); if (!n) { if (!q.trip) q.gone = true; else q.lost = true; continue; } q.pos *= n.long / q.route.long; q.route = n; }
+    const moved = new Map(); for (const q of rides) { const n = routes.find((r) => r.id === q.route.id); if (!n) { if (!q.trip) q.gone = true; if (!moved.has(q.route)) moved.set(q.route, { ...q.route, line: q.route.line.map(shift) }); q.route = moved.get(q.route); continue; } /* its line is not in this piece of the city: it stays where it really is */ reseat(q, n, shift); }
     sweep(); for (const m of people) { if (m.do === "in") continue; if (m.do === "board" && m.into.gone) m.do = "walk"; if (m.do === "wait" && !stops.has(m.stop)) m.do = "walk"; if (Math.hypot(...m.at) > R * 1.25) { m.zzz = true; quit(m); if (m.do !== "rest") m.do = "walk"; continue; } ground(m); m.goal = null; m.way = []; if (m.do === "hail") { m.do = "walk"; if (m.cab) m.cab.job = null; } }
     for (const m of wheels) { const l = m.t === "bike" ? foot : road, f = m.at && Math.hypot(...m.at) < R * 1.25 && l.nearest(m.at, 25); m.way = []; m.goal = null; if (!m.riders?.length) m.job = null; else if (!m.hold) { m.out = true; } m.zzz = !f; if (f) { const p = along(f.r, f.pos); m.d = f.r.one && m.t !== "bike" ? 1 : p[2] * Math.cos(m.turn) - p[3] * Math.sin(m.turn) < 0 ? -1 : 1; m.r = f.r; m.pos = f.pos; if (m.riders?.length) { m.hold = 1; m.time = 9; } } }
     still = foot.roads.length ? loiter((p) => Math.hypot(...world(p)) < R).map((l) => { const p = world(l.at), f = foot.nearest(p, 80), w = f ? along(f.r, f.pos) : [...p, 1, 0], off = Math.max(l.name === "rough" ? 5.5 : 4.6, (f?.r.half || 0) + 0.9); return { t: "walk", name: l.name, still: true, at: [w[0] - w[3] * off, w[1] + w[2] * off], turn: Math.atan2(w[2], w[3]), id: -1 - (l.at[0] * 1e4 | 0), c: colours[6], s: 1 }; }) : [];

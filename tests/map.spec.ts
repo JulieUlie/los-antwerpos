@@ -152,6 +152,27 @@ test('a tram arrives when the timetable says so, with its number, and people get
   await page.goto('/#place-20003'); const l = () => page.evaluate(() => (window as any).losAntwerpos().lives); await expect.poll(async () => (await l()).lines.join(), { timeout: 30_000 }).toBe('11'); await expect(page.locator('#lijnnummers b')).toHaveText('11 +2′');
   await expect.poll(async () => (await l()).calls, { timeout: 45_000, intervals: [250] }).toBeGreaterThan(0); const late = Date.now() / 1000 - at - 26; expect(Math.abs(late), 'seconds off').toBeLessThan(8); expect(asked, 'at most once a minute').toBe(1);
 });
+test('people and vehicles are drawn in colour, not as dark holes', async ({ page }) => {
+  await page.unroute('https://tiles.openfreemap.org/**'); await page.route('**/js/app.js*', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()) + '\nwindow.__map = map;' }); });
+  await page.goto('/#place-20003'); await expect.poll(async () => (await page.evaluate(() => (window as any).losAntwerpos().lives)).seen.length, { timeout: 30_000 }).toBeGreaterThan(10);
+  const drawn = await page.evaluate(() => new Promise<{ changed: number; clear: number; bright: number }>((done) => {
+    const m = (window as any).__map, l = m.getLayer('traffic').implementation, real = l.render, read = (g: WebGL2RenderingContext) => { const p = new Uint8Array(g.drawingBufferWidth * g.drawingBufferHeight * 4); g.readPixels(0, 0, g.drawingBufferWidth, g.drawingBufferHeight, g.RGBA, g.UNSIGNED_BYTE, p); return p; };
+    l.render = (g: WebGL2RenderingContext, a: unknown) => { const p = read(g); real.call(l, g, a); const q = read(g); let changed = 0, clear = 0, bright = 0; for (let i = 0; i < p.length; i += 4) if (p[i] !== q[i] || p[i + 1] !== q[i + 1] || p[i + 2] !== q[i + 2] || p[i + 3] !== q[i + 3]) { changed++; if (q[i + 3] < 250) clear++; if (Math.max(q[i], q[i + 1], q[i + 2]) > 110) bright++; } if (changed > 200) { l.render = real; done({ changed, clear, bright }); } }; m.triggerRepaint();
+  }));
+  expect(drawn.clear, 'holes in the picture').toBe(0); expect(drawn.bright / drawn.changed, 'the share with a clear colour').toBeGreaterThan(0.03); // as holes it is exactly 0; how much is bright depends on who walks by
+});
+test('a tram stays on its own line when you jump to another part of the city', async ({ page }) => {
+  await page.unroute('https://tiles.openfreemap.org/**'); await page.route('**/js/app.js*', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()) + '\nwindow.__map = map;' }); });
+  const enc = (l: number[][]) => { let y = 0, x = 0, o = ''; const w = (v: number) => { let n = v < 0 ? ~(v << 1) : v << 1; while (n >= 32) { o += String.fromCharCode((32 | (n & 31)) + 63); n >>= 5; } o += String.fromCharCode(n + 63); }; for (const [a, b] of l) { const p = Math.round(b * 1e5), q = Math.round(a * 1e5); w(p - y); w(q - x); y = p; x = q; } return o; };
+  const A = [4.4185, 51.2189], B = [4.4232, 51.2183], at = Math.round(Date.now() / 1000); await page.route('**/api/ritten/**', (r) => r.fulfill({ json: { at, trips: r.request().url().endsWith('/73/1280') ? [['test', 1, '11', null, '#c8d300', 0, [...A, -10, 1, ...B, 200, 210], [enc([A, B])]]] : [['south', 1, '10', null, '#c8d300', 0, [4.38822, 51.19598, -10, 1, 4.38992, 51.19826, 200, 210], [enc([[4.38822, 51.19598], [4.38992, 51.19826]])]]] } }));
+  await page.goto('/#place-20003'); const where = () => page.evaluate(() => (window as any).__map?.getLayer('traffic')?.implementation.where() ?? []) as Promise<[string, number, number][]>; await expect.poll(async () => (await where()).length, { timeout: 30_000 }).toBe(1);
+  const off = ([, x, y]: [string, number, number]) => { const X = 69700, Y = 111200, dx = (B[0] - A[0]) * X, dy = (B[1] - A[1]) * Y, px = (x - A[0]) * X, py = (y - A[1]) * Y, f = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy))); return Math.hypot(px - f * dx, py - f * dy); };
+  for (const r of await where()) expect(off(r)).toBeLessThan(15);
+  const step = await page.evaluate(async () => { const m = (window as any).__map, w = m.getLayer('traffic').implementation.where; let prev = w()[0], top = 0; for (let i = 0; i < 80; i++) { if (i % 14 === 0) m.panBy([i % 56 < 28 ? 300 : -300, i % 28 ? 110 : -110], { duration: 500 }); await new Promise((r) => setTimeout(r, 50)); const now = w()[0]; if (now && prev) top = Math.max(top, Math.hypot((now[1] - prev[1]) * 69700, (now[2] - prev[2]) * 111200)); prev = now; } return top; });
+  expect(step, 'metres in one step while the camera moves').toBeLessThan(12);
+  for (const c of [[4.421, 51.2165], [4.3865, 51.199]]) { await page.evaluate((c) => (window as any).__map.jumpTo({ center: c, zoom: 16 }), c); for (let i = 0; i < 12; i++) { for (const r of (await where()).filter((r) => r[0] === '11')) expect(off(r), 'metres from its own line').toBeLessThan(25); await page.waitForTimeout(250); } }
+  await expect.poll(async () => (await where()).map((r) => r[0]), { timeout: 20_000, message: 'the trams of the new place come' }).toContain('10');
+});
 test('the ticket hangs under the buttons, as wide as their row, and nothing scrolls', async ({ page }) => {
   for (const [width, height] of [[1440, 860], [1280, 720]]) {
     await page.setViewportSize({ width, height }); await page.goto('/#place-289'); await expect(page.locator('#ticket')).toBeVisible();

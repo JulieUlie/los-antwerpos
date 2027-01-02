@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import SEED from "./seed.json";
 import { FIELDS, cleanPlace, compare, isSamePlace, overpassQuery } from "./rules.js";
 
-const VERSION = "4.0.1", SEED_VERSION = 3, SESSION_DAYS = 14, MAX_OPS = 2000, STEP = 30, DAY = 864e5;
+const VERSION = "4.0.2", SEED_VERSION = 3, SESSION_DAYS = 14, MAX_OPS = 2000, STEP = 30, DAY = 864e5;
 
 class HttpError extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; } }
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers } });
