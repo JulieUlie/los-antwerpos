@@ -37,11 +37,11 @@ const CROWD = { full: 1, phone: 0.5, weak: 0.26 }, LINES = { full: [5, 5, 4], ph
 /** Nobody touched the map for five minutes: nothing is asked of the server any more until they do (Julie: her daily allowance). */
 export const IDLE = 300000; let touched = Date.now(); let hush = () => false; const resting = () => hush() || document.hidden || Date.now() - touched > IDLE;
 import { routes as waterways, sail } from "./boats.js";
-export function traffic(map, { from, calm, weak, phone, shade, spots, solid = () => [], quiet = () => false }) { hush = quiet;
+export function traffic(map, { from, calm, weak, phone, shade, spots, solid = () => [], quiet = () => false, away = () => false }) { hush = quiet;
   let gl, prog, loc, copies, vao, mesh, folk, cars = 0.4, timer = 0, before = 0, clock = 0, k = 1, origin = [0, 0], main = null, reach = 0, laid = false, lines = null, tags = null; const data = new Float32Array(ROOM * WIDE), model = (n) => ALIVE.get(n) || MODELS.find((m) => m[0] === n);
   const world = ([lng, lat]) => { const s = Math.sin((lat * Math.PI) / 180); return [(lng + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; }, flat = (p) => { const [x, y] = world(p); return [(x - origin[0]) * k, (y - origin[1]) * k]; };
   const place = ([x, y]) => { const u = origin[0] + x / k, v = origin[1] + y / k; return [u * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180) / Math.PI]; };
-  const on = () => gl && !document.hidden && !calm() && map.getZoom() >= from && map.getPitch() > 3, kind = () => (weak() ? "weak" : phone() ? "phone" : "full"), REACH = () => Math.max(220, 430 * 2 ** (16 - map.getZoom())) * 1.35;
+  const on = () => gl && !away() /* nobody looks: the title screen is in front of it */ && !document.hidden && !calm() && map.getZoom() >= from && map.getPitch() > 3, kind = () => (weak() ? "weak" : phone() ? "phone" : "full"), REACH = () => Math.max(220, 430 * 2 ** (16 - map.getZoom())) * 1.35;
   /** On the screen, -1 to 1, or null when it is outside. */
   const screen = ([x, y], h = 0, rim = 1.12) => { const m = main; if (!m) return [0, 0]; const u = origin[0] + x / k, v = origin[1] + y / k, c = h / k, w = m[3] * u + m[7] * v + m[11] * c + m[15]; if (w <= 0) return null; const a = (m[0] * u + m[4] * v + m[8] * c + m[12]) / w, b = (m[1] * u + m[5] * v + m[9] * c + m[13]) / w; return Math.abs(a) < rim && Math.abs(b) < rim ? [a, b] : null; };
   const size = (name) => big(name === "taxi" || name === "tram" || name === "bus" ? "car" : name, map.getZoom()), sim = lives({ scale: size, colours: COLOUR, paint, pack, waves: WAVES });

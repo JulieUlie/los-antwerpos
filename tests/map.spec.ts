@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   // no outside calls: an empty tile source is enough, the places come from the app itself
   await page.route('https://tiles.openfreemap.org/**', (r) => r.request().url().endsWith('/planet') ? r.fulfill({ json: { tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf'], maxzoom: 14 } }) : r.fulfill({ status: 204, body: '' }));
 });
-const enter = async (page: Page) => { await page.goto('/'); await page.getByRole('button', { name: 'Enter the city' }).click(); await expect(page.locator('#boot')).toBeHidden(); };
+const enter = async (page: Page) => { await page.goto('/'); await page.getByRole('button', { name: 'Enter the city' }).click(); await expect(page.locator('#boot')).toBeHidden({ timeout: 30_000 }); }; // it opens when the city is really there; eight browsers at once take longer
 const legend = async (page: Page) => { const m = page.getByRole('button', { name: 'Legend' }); if (await m.isVisible()) await m.click(); };
 
 test('title screen, then the map; it stays away on a second visit @phone', async ({ page }) => {
@@ -192,7 +192,7 @@ test('choosing a category leaves the middle of the screen free @phone', async ({
 test('the city loads behind the title: the bar fills, Enter pressed early still gets you in, and no live times are asked before that', async ({ page }) => {
   const asked: string[] = []; page.on('request', (r) => { if (/api\/(ritten|traffic)/.test(r.url())) asked.push(r.url()); });
   await page.goto('/'); await expect(page.locator('#busy')).toHaveText('The city is ready', { timeout: 20000 }); expect(asked).toEqual([]);
-  await page.reload(); await page.getByRole('button', { name: 'Enter the city' }).click(); await expect(page.locator('#boot')).toBeHidden({ timeout: 12000 });
+  await page.reload(); await page.getByRole('button', { name: 'Enter the city' }).click(); await expect(page.locator('#boot')).toBeHidden({ timeout: 30_000 }); expect(await page.evaluate(() => (window as any).losAntwerpos().gold)).toBeGreaterThan(1000); await expect(page.locator('#in-view')).toContainText(/[1-9]/);
 });
 test('the picked building gets a white outline that goes away with the ticket', async ({ page }) => {
   await page.goto('/#place-289'); const n = () => page.evaluate(() => (window as any).losAntwerpos?.().picked); await expect.poll(n, { timeout: 12000 }).toBeGreaterThan(50); await page.keyboard.press('Escape'); await expect.poll(n).toBe(0);

@@ -252,3 +252,4 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; }
 @media (max-width: 760px) { body.panel-open #here, body.panel-open #ask { visibility: hidden; } }
 .f-tram { overflow: visible; } /* on a narrow screen the back of the tram lies outside its own frame */
 #says text, #says path { transform-box: view-box; } @media (prefers-reduced-motion: no-preference) { #says.pop { animation: pop .25s cubic-bezier(.2, 1.3, .4, 1); } } @keyframes pop { from { opacity: 0; } }
+.soft #boot :is(.flat, .flat *, #enter, #enter::after) { animation: none !important; } .soft :is(.h1, .h2) { filter: none; }

@@ -31,15 +31,15 @@ const seen = () => { try { return sessionStorage.getItem("la-seen"); } catch { r
 // Everything loads behind the title screen: the lists, the map and the houses of the centre from close by. Whoever presses Enter before that is done goes in the moment it is.
 const work = { lists: 0, map: 0, far: 0, near: 0 }, veil = $("#veil"); let warming = true, hurry = false, slept = 0;
 const done = (k, v = 1) => { work[k] = Math.max(work[k], v); const all = (work.lists + work.map * 2 + work.far * 2 + work.near * 3) / 8; for (const i of document.querySelectorAll(".bar i")) i.style.transform = `scaleX(${all})`; };
-function open() { if (!warming) return; warming = false; for (const k in work) done(k); boot.classList.add("ready"); $("#busy").dataset.t = "built"; $("#busy").textContent = t("built"); veil.classList.add("gone"); setTimeout(() => (veil.hidden = true), 320); slept = performance.now() + 2500; for (const ms of [250, 1500]) setTimeout(() => map.isStyleLoaded() && seenNow(), ms); if (hurry) enter(); }
+function open() { if (!warming) return; warming = false; if (soft) map.setPixelRatio(SHARP[level]); for (const k in work) done(k); boot.classList.add("ready"); $("#busy").dataset.t = "built"; $("#busy").textContent = t("built"); veil.classList.add("gone"); setTimeout(() => (veil.hidden = true), 320); slept = performance.now() + 2500; for (const ms of [250, 1500]) setTimeout(() => map.isStyleLoaded() && seenNow(), ms); if (hurry) enter(); }
 function enter() {
   if (boot.classList.contains("leaving")) return;
-  if (warming) { if (!hurry) { hurry = true; boot.classList.add("hurry"); setTimeout(open, 4500); } return; }
+  if (warming) { if (!hurry) { hurry = true; boot.classList.add("hurry"); setTimeout(open, 20000); } return; }
   try { sessionStorage.setItem("la-seen", "1"); } catch {}
-  boot.classList.add("leaving"); $("#app").inert = false; setTimeout(build, 350);
+  boot.classList.add("leaving"); streets.wake(); $("#app").inert = false; setTimeout(build, 350);
   setTimeout(() => { boot.hidden = true; back(); whereabouts(); }, calm.matches ? 0 : 900);
 }
-if (seen() || location.hash.startsWith("#place-")) { boot.hidden = true; veil.hidden = false; setTimeout(open, 7000); } else { setTimeout(open, 20000); $("#app").inert = true; $("#enter").focus(); }
+if (seen() || location.hash.startsWith("#place-")) { boot.hidden = true; veil.hidden = false; setTimeout(open, 20000); } else { setTimeout(open, 30000); $("#app").inert = true; $("#enter").focus(); }
 $("#enter").onclick = enter;
 /** Sjarel on the roof of the frituur talks as people do in Antwerp; that stays Antwerps in every language. */
 const SAYS = ["Amai, mijne frak!", "'t Stad, en de rest is parking!", "Nen bak friet, asteblieft!", "Allez, komaan, binnen!", "Zever, gezever!", "Mè stoofvleessaus, hé!", "Oe is 't, maat?", "Salukes, tot seffens!"];
@@ -61,9 +61,12 @@ function lean({ zoom }) { const k = solid * Math.max(0, Math.min(1, (zoom - LEAN
 
 // the houses stand in tiles of their own; a square without houses is simply empty
 let squares = null, stamp = ""; for (const kind of ["houses", "marks"]) maplibre.addProtocol(kind, async ({ url }, stop) => { squares ||= fetch("/houses/index.json").then((r) => r.json()).then((d) => { stamp = d.v || ""; return new Set(d.tiles); }); const k = url.split("://")[1]; if (!(await squares).has(k)) return { data: new ArrayBuffer(0) }; const r = await fetch(`/houses/${k}.pbf?v=${stamp}`, { signal: stop.signal }); if (!r.ok) throw new Error(`houses ${r.status}`); return { data: await r.arrayBuffer() }; });
-let weak = (navigator.hardwareConcurrency || 8) <= 4 && phone.matches, level = weak ? 2 : 0; const side = () => innerWidth * 0.2 + 10; // the panel takes a fifth of the screen
+/** Without a graphics card (switched off in the browser, or none) the processor draws every dot: then the light way from the first picture, and a title screen that stands still where it is heavy. */
+const soft = (() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"), n = g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); g.getExtension("WEBGL_lose_context")?.loseContext(); return /basic render|swiftshader|llvmpipe|software/i.test(n); } catch { return false; } })();
+document.documentElement.classList.toggle("soft", soft);
+let weak = soft || ((navigator.hardwareConcurrency || 8) <= 4 && phone.matches), level = soft ? 4 : weak ? 2 : 0; const SHARP = [2, 1.5, 1.25, 1, soft ? 0.6 : 0.75]; const side = () => innerWidth * 0.2 + 10; // the panel takes a fifth of the screen
 const START = [4.4212, 51.2185]; // Koningin Astridplein, unless you say where you are
-const map = new maplibre.Map({ pixelRatio: Math.min(devicePixelRatio || 1, weak ? 1.25 : 2), container: "map", style: style(false, theme, lang, air), center: START, zoom: 16.2, minZoom: farthest(innerWidth, innerHeight), maxBounds: BOUNDS, maxPitch: 60, pitchWithRotate: false, touchPitch: false, dragRotate: false, transformCameraUpdate: lean, attributionControl: false, fadeDuration: 0, maxTileCacheSize: phone.matches ? 40 : 160, maxTileCacheZoomLevels: 8, cancelPendingTileRequestsWhileZooming: false, zoomLevelsToOverscale: undefined }); // what was once built stays in memory
+const map = new maplibre.Map({ pixelRatio: soft ? 0.2 : Math.min(devicePixelRatio || 1, SHARP[level]), /* nobody sees the first pictures: tiny ones will do */ container: "map", style: style(false, theme, lang, air), center: START, zoom: 16.2, minZoom: farthest(innerWidth, innerHeight), maxBounds: BOUNDS, maxPitch: 60, pitchWithRotate: false, touchPitch: false, dragRotate: false, transformCameraUpdate: lean, attributionControl: false, fadeDuration: 0, maxTileCacheSize: phone.matches ? 40 : 160, maxTileCacheZoomLevels: 8, cancelPendingTileRequestsWhileZooming: false, zoomLevelsToOverscale: undefined }); // what was once built stays in memory
 map.touchZoomRotate.disableRotation();
 if (!phone.matches) map.setPadding({ left: side() });
 map.addControl(new maplibre.AttributionControl({ compact: false }));
@@ -142,17 +145,18 @@ const shapes = things(map, { from: RISE[0], light: () => weak, phone: () => phon
 const glow = gloed(map, { from: 14.4 });
 /** White around the picked thing: its building, else its statue, else a ring on the ground. */
 const mark = (p) => { const r = p && houses.at[spot(p)]?.[3], l = r?.length ? houses.pieces.slice(r[0], r[1]) : null; glow.set(l); shapes.choose(l ? null : p); if (map.getSource("chosen")) map.getSource("chosen").setData({ type: "FeatureCollection", features: p && !l ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [p.lng, p.lat] } }] : [] }); };
-const streets = traffic(map, { quiet: () => warming, solid: () => shapes.solids(), from: 15.1, calm: () => calm.matches, weak: () => weak, phone: () => phone.matches || level > 0, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night), spots: (b) => places.filter((p) => b.contains([p.lng, p.lat])) });
+const streets = traffic(map, { quiet: () => warming, away: () => !warming && !boot.hidden && !boot.classList.contains("leaving"), solid: () => shapes.solids(), from: 15.1, calm: () => calm.matches, weak: () => weak, phone: () => phone.matches || level > 0, shade: () => (theme === "light" ? 1 : 0.84) * (1 - 0.42 * air.night), spots: (b) => places.filter((p) => b.contains([p.lng, p.lat])) });
 // a device that cannot keep up gets fewer trees and no cars, by itself
 // at least 30 pictures a second on every device (Julie): whoever falls below gives up detail, step by step: 1 a smaller crowd and sharpness, 2 no small things and parked cars, 3 and 4 a coarser picture
-let last = 0, sum = 0, n = 0, stood = ""; const ease = () => { level++; weak = level > 1; map.setPixelRatio(Math.min(devicePixelRatio || 1, [2, 1.5, 1.25, 1, 0.75][level])); shapes.refill(); streets.wake(); slept = performance.now() + 2500; sum = n = 0; };
-map.on("render", () => { const now = performance.now(), d = now - last, at = map.getCenter().lng + map.getZoom() * 7 + map.getBearing() * 1e3, still = at === stood; last = now; stood = at; if (still) return; /* only what moves can stutter */ if (level > 3 || warming || document.hidden || now < slept || d > 700 || map.getZoom() < RISE[0]) { sum = n = 0; return; } sum += d; if (++n < 30 && sum < 1500) return; if (sum / n > 30) ease(); sum = n = 0; });
+let last = 0, sum = 0, n = 0, stood = ""; const ease = () => { level++; weak = level > 1; map.setPixelRatio(Math.min(devicePixelRatio || 1, SHARP[level])); shapes.refill(); streets.wake(); slept = performance.now() + 2500; sum = n = 0; };
+map.on("render", () => { const now = performance.now(), d = now - last, at = map.getCenter().lng + map.getZoom() * 7 + map.getBearing() * 1e3, still = at === stood; last = now; stood = at; if (still && d < 60) return; /* only what moves can stutter */ if (level > 3 || warming || document.hidden || now < slept || d > 700 || map.getZoom() < RISE[0]) { sum = n = 0; return; } sum += d; if (++n < 30 && sum < 1500) return; if (sum / n > 30) ease(); sum = n = 0; });
 window.losAntwerpos = () => ({ things: shapes.count(), statues: shapes.statues(), traffic: streets.count(), who: streets.who(), lands: streets.lands(), some: streets.some(), lives: streets.lives(), clips: streets.clips(), picked: glow.count(), zebras: streets.zebras(), astray: streets.astray(), boats: streets.boats(), gold: Object.keys(houses.at).length, bird: pigeon.high, birdSize: +pigeon.scale || 0,  sky: air, center: map.getCenter().toArray().map((v) => +v.toFixed(6)), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), level, walls: map.getLayer("wall") ? map.getLayoutProperty("wall", "visibility") !== "none" : false }); // read by the tests
 /** The map starts close by, behind the title: the houses, the models and the programs of the graphics card are ready before anyone sees them. */
 async function warm() {
   done("map"); const until = async (k) => { for (let i = 0; i < 90 && warming; i++) { await wait(80); done(k, Math.min(0.9, i / 40)); if (i > 2 && map.areTilesLoaded()) break; } done(k); };
   await until("far"); if (warming) { await until("near"); await wait(200); }
-  await Promise.all([lists, golden]); for (let i = 0; i < 40 && warming && !(map.isSourceLoaded("places") && map.isSourceLoaded("tagged")); i++) await wait(80); await wait(150); open();
+  await Promise.all([lists, golden]); for (let i = 0; i < 40 && warming && !(map.isSourceLoaded("places") && map.isSourceLoaded("tagged")); i++) await wait(80);
+  for (let i = 0; i < 60 && warming && places.length && !map.queryRenderedFeatures({ layers: ["blips", "dots", "heap"] }).length; i++) { map.triggerRepaint(); await wait(80); } await wait(150); open(); // only when the icons are really there
 }
 let ready = false;
 map.on("load", async () => {
